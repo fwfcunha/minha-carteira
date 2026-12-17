@@ -67,7 +67,7 @@ td { padding: 9px 8px; border-bottom: 1px solid #1a2440; vertical-align: top; }
 tr:hover td { background: #152038; }
 tfoot td { font-weight: 600; border-top: 1px solid var(--line); }
 .num { text-align: right; white-space: nowrap; }
-.tk { display: flex; align-items: center; gap: 8px; }
+.tk { display: flex; align-items: center; gap: 8px; min-width: 200px; }
 .tk-av { width: 34px; height: 30px; border-radius: 8px; display: grid; place-items: center; font-size: 9px; letter-spacing: -.02em; overflow: hidden; font-weight: 700; color: #0b1120; flex-shrink: 0; }
 input, select, textarea { font: inherit; padding: 7px 9px; border: 1px solid #2c3a5a; border-radius: 8px; background: #0e1628; color: inherit; }
 input:focus, select:focus { outline: 2px solid #0369a1; border-color: var(--brand); }

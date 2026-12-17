@@ -120,7 +120,7 @@ export default function RendaFixa() {
           {list.map((f) => (
             <tr key={f.id}>
               <td>
-                <div className="tk">
+                <div className="tk" style={{ minWidth: 300 }}>
                   <AssetLogo ticker={f.id} cls="Renda Fixa" label={f.issuer || f.name} size={28} />
                   <div>
                     <b>{f.name}</b>
