@@ -21,6 +21,7 @@ export interface SiExport {
   earnings: any[]
   fixedIncome: any[]
   patrimony: any[]
+  cash?: { value: string; date?: string } | null
 }
 
 /** Código JavaScript que roda no statusinvest.com.br. `appUrl` é o endereço deste site. */
@@ -41,8 +42,9 @@ const ea=await post('/admwallet/allearningresult','brokerId=&groupView=0&type=5&
 say('Tourinho: lendo renda fixa e patrimônio…');
 const rf=await fetch('/AdmWallet/AtivosRendaFixa',{headers:H,credentials:'include'}).then(r=>r.json());
 const pa=await fetch('/AdmWallet/PatrimonyAssetCompleteResult',{headers:H,credentials:'include'}).then(r=>r.json());
+const cp=await fetch('/AdmWallet/CashPositionResume',{headers:H,credentials:'include'}).then(r=>r.json()).catch(()=>null);
 const pick=(o,ks)=>{const r={};for(const k of ks)r[k]=o[k];return r};
-const data={source:'statusinvest',version:1,exportedAt:new Date().toISOString(),
+const data={source:'statusinvest',version:1,exportedAt:new Date().toISOString(),cash:cp&&cp.data?{value:cp.data.value_F,date:cp.data.lastChange_F}:null,
 transactions:(tx.data[0].item2||[]).map(x=>pick(x,['id','code','name','categoryId','operationType_F','quantity','unitValue','brokerage','fees','taxes','irrf','broker','referenceDate'])),
 earnings:(ea.data[0].list||[]).map(x=>pick(x,['code','name','categoryId','dividendTypeName','paymentDate','dateCom','netTotalValue','totalValue','status','brokerId','brokerName'])),
 fixedIncome:(rf||[]).map(x=>pick(x,['id','displayName','investimentType_F','emissorName','brokerName','indexerType_F','rateType_F','rate','firstDate','expiredate','initalValue','withdrawalValue','currentValue','referenceDate','dailyLiquidity'])),
@@ -116,6 +118,7 @@ export interface SiParsed {
   fixedIncome: Omit<FixedIncome, 'id'>[]
   assets: AssetInfo[]
   usdBrl: number | null
+  cash: { value: number; date: string | null } | null
   ignored: string[]
   futureDividends: number
   exportedAt: string
@@ -190,6 +193,8 @@ export function parseSiExport(data: SiExport): SiParsed {
       source: SI_SOURCE,
       import_key: `si:rf:${x.id}`,
       current_value_override: null,
+      ref_value: !redeemed && cur > 0 ? r2(cur) : null,
+      ref_date: !redeemed && cur > 0 ? ref : null,
       redeemed_at: redeemed ? (mat && mat < ref ? mat : ref) : null,
       redeemed_amount: redeemed ? wd : null,
       notes: null,
@@ -228,8 +233,18 @@ export function parseSiExport(data: SiExport): SiParsed {
     fixedIncome,
     assets,
     usdBrl,
+    cash: parseCash(data.cash),
     ignored,
     futureDividends: r2(futureDividends),
     exportedAt: data.exportedAt,
   }
+}
+
+/** "3.000,00" → 3000; "21/04/2026" → "2026-04-21" */
+function parseCash(c: SiExport['cash']): SiParsed['cash'] {
+  if (!c || c.value == null) return null
+  const v = Number(String(c.value).replace(/[^\d,-]/g, '').replace(',', '.'))
+  if (!Number.isFinite(v)) return null
+  const m = String(c.date || '').match(/(\d{2})\/(\d{2})\/(\d{4})/)
+  return { value: v, date: m ? `${m[3]}-${m[2]}-${m[1]}` : null }
 }

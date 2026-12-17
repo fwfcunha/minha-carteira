@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { db } from './db'
 import { NO_QUOTE_CLASSES, USD_CLASSES, type AssetClass, type AssetInfo, type Dividend, type FixedIncome, type Quote, type Settings, type Snapshot, type Transaction } from './types'
-import { classOf, computePositions, type Position } from './portfolio'
+import { amortizationsOf, classOf, computePositions, type Position } from './portfolio'
 import { EMPTY_INDICES, loadIndices, valueFixedIncome, type FiValue, type Indices } from './fixedIncome'
 import { cachedQuotes, fetchQuotes, fetchUsdBrl, type QuoteItem } from './quotes'
 import { today } from './format'
@@ -43,7 +43,7 @@ interface Store {
   fiHoldings: FiHolding[]
   usdBrl: number
   usdBrlSource: 'cotação' | 'importado' | 'padrão'
-  summary: { variable: number; fixed: number; total: number; invested: number; dividends: number; realized: number }
+  summary: { variable: number; fixed: number; cash: number; total: number; invested: number; dividends: number; realized: number }
   reload: () => Promise<void>
   refreshQuotes: (force?: boolean) => Promise<void>
 }
@@ -96,9 +96,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const assets = useMemo(() => new Map(assetList.map((a) => [a.ticker, a])), [assetList])
   const { positions, realizedTotal } = useMemo(() => {
-    const { positions } = computePositions(transactions)
+    const { positions } = computePositions(transactions, { perBroker: true, amortizations: amortizationsOf(dividends) })
     return { positions, realizedTotal: positions.reduce((s, p) => s + p.realized, 0) }
-  }, [transactions])
+  }, [transactions, dividends])
 
   const divByTicker = useMemo(() => {
     const m = new Map<string, number>()
@@ -165,11 +165,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const variable = holdings.reduce((s, h) => s + h.value, 0)
     const active = fiHoldings.filter((f) => f.v.status === 'ativo')
     const fixed = active.reduce((s, f) => s + f.v.gross, 0)
-    const invested = holdings.reduce((s, h) => s + h.cost, 0) + active.reduce((s, f) => s + Number(f.amount), 0)
+    const cash = Number(settings.cash) || 0
+    // caixa entra no total e no aplicado (não altera a variação)
+    const invested = holdings.reduce((s, h) => s + h.cost, 0) + active.reduce((s, f) => s + Number(f.amount), 0) + cash
     const t = today()
     const divs = dividends.filter((d) => d.date <= t).reduce((s, d) => s + Number(d.amount), 0)
-    return { variable, fixed, total: variable + fixed, invested, dividends: divs, realized: realizedTotal }
-  }, [holdings, fiHoldings, dividends, realizedTotal])
+    return { variable, fixed, cash, total: variable + fixed + cash, invested, dividends: divs, realized: realizedTotal }
+  }, [holdings, fiHoldings, dividends, realizedTotal, settings.cash])
 
   const refreshQuotes = useCallback(
     async (force = false) => {

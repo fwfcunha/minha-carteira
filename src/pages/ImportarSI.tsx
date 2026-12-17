@@ -60,7 +60,13 @@ export default function ImportarSI() {
       await db.upsert('dividends', parsed.dividends, false)
       await db.upsert('fixed_income', parsed.fixedIncome, false)
       await db.upsert('assets', parsed.assets)
-      if (parsed.usdBrl) await db.upsert('settings', [{ usd_brl: parsed.usdBrl }])
+      const st: Record<string, unknown> = {}
+      if (parsed.usdBrl) st.usd_brl = parsed.usdBrl
+      if (parsed.cash) {
+        st.cash = parsed.cash.value
+        st.cash_date = parsed.cash.date
+      }
+      if (Object.keys(st).length) await db.upsert('settings', [st])
       await reload()
       setMsg(
         `Importação do Status Invest concluída: ${parsed.transactions.length} transações, ${parsed.dividends.length} proventos e ` +
@@ -141,6 +147,11 @@ export default function ImportarSI() {
             <li>
               <b>{parsed.assets.length}</b> ativos com classe e nome{parsed.usdBrl ? ` · dólar a ${fmtBRL(parsed.usdBrl)}` : ''}
             </li>
+            {parsed.cash && parsed.cash.value > 0 && (
+              <li>
+                Saldo em caixa: <b>{fmtBRL(parsed.cash.value)}</b>
+              </li>
+            )}
             {parsed.ignored.length > 0 && <li>{parsed.ignored.length} itens ignorados: {parsed.ignored.slice(0, 5).join('; ')}</li>}
           </ul>
           <div className="row gap end">

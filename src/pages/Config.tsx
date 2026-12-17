@@ -26,7 +26,7 @@ export default function Config() {
       dividends: strip(dividends),
       fixed_income: strip(fixedIncome),
       assets: strip([...assets.values()]),
-      settings: [{ targets: settings.targets || {} }],
+      settings: [{ targets: settings.targets || {}, cash: settings.cash ?? null, cash_date: settings.cash_date ?? null }],
       snapshots: strip(snapshots),
     }
     const a = document.createElement('a')

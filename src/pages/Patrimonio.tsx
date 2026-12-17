@@ -33,8 +33,10 @@ export default function Patrimonio() {
     const out = [...m.entries()].map(([c, items]) => ({ c, items, value: items.reduce((s, h) => s + h.value, 0) }))
     const rfValue = rf.reduce((s, f) => s + f.v.gross, 0)
     if (rfValue > 0) out.push({ c: 'Renda Fixa', items: [], value: rfValue })
-    return out.sort((a, b) => b.value - a.value)
-  }, [holdings, rf])
+    out.sort((a, b) => b.value - a.value)
+    if (summary.cash > 0) out.push({ c: 'Caixa', items: [], value: summary.cash })
+    return out
+  }, [holdings, rf, summary.cash])
 
   const unrealized = summary.total - summary.invested
   const t = today()
@@ -180,7 +182,9 @@ export default function Patrimonio() {
       </div>
 
       {filtered.map((g) =>
-        g.c === 'Renda Fixa' ? (
+        g.c === 'Caixa' ? (
+          !q && <CashCard key={g.c} total={summary.total} />
+        ) : g.c === 'Renda Fixa' ? (
           !q && <RfTable key={g.c} items={rf} value={g.value} total={summary.total} />
         ) : (
           <CategoryTable key={g.c} c={g.c} items={g.items} value={g.value} total={summary.total} onEdit={setEdit} />
@@ -432,5 +436,44 @@ function EditAsset({ h, onClose }: { h: Holding; onClose: () => void }) {
         <button className="primary" onClick={save} disabled={busy}>Salvar</button>
       </div>
     </Modal>
+  )
+}
+
+function CashCard({ total }: { total: number }) {
+  const { settings, reload } = useStore()
+  const [v, setV] = useState('')
+  const [editing, setEditing] = useState(false)
+  const cash = Number(settings.cash) || 0
+  async function save() {
+    const n = parseNum(v)
+    if (!Number.isFinite(n) || n < 0) return
+    await db.upsert('settings', [{ cash: n, cash_date: today() }])
+    await reload()
+    setEditing(false)
+  }
+  return (
+    <section id="cat-Caixa">
+      <Card
+        title={
+          <span className="row gap">
+            <i className="dot" style={{ background: CLASS_COLOR.Caixa }} />
+            Caixa · {fmtBRL(cash)} <small className="muted">({fmtPct((cash / total) * 100)} da carteira)</small>
+          </span>
+        }
+        actions={!editing && <button onClick={() => { setV(String(cash).replace('.', ',')); setEditing(true) }}>Alterar saldo</button>}
+      >
+        {editing ? (
+          <div className="row gap">
+            <input value={v} onChange={(e) => setV(e.target.value)} inputMode="decimal" autoFocus style={{ maxWidth: 180 }} />
+            <button className="primary" onClick={save}>Salvar</button>
+            <button onClick={() => setEditing(false)}>Cancelar</button>
+          </div>
+        ) : (
+          <p className="small muted">
+            Dinheiro parado na corretora{settings.cash_date ? `, atualizado em ${fmtDate(settings.cash_date)}` : ''}. Vem da importação do Status Invest ou você altera aqui.
+          </p>
+        )}
+      </Card>
+    </section>
   )
 }

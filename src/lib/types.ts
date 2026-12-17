@@ -52,6 +52,9 @@ export interface FixedIncome {
   source?: string | null
   import_key?: string | null
   current_value_override?: number | null
+  /** valor bruto informado pelo Status Invest na importação, e a data dele: calibra o cálculo pelo índice */
+  ref_value?: number | null
+  ref_date?: string | null
   redeemed_at?: string | null
   redeemed_amount?: number | null
   notes?: string | null
@@ -73,6 +76,9 @@ export interface Settings {
   targets?: Record<string, number> | null
   /** cotação do dólar usada quando a brapi não responde */
   usd_brl?: number | null
+  /** saldo em caixa (dinheiro parado na corretora) */
+  cash?: number | null
+  cash_date?: string | null
 }
 
 export interface Snapshot {

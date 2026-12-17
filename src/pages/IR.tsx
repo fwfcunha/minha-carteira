@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useStore } from '../lib/store'
-import { classOf, computeIR, computePositions } from '../lib/portfolio'
+import { amortizationsOf, classOf, computeIR, computePositions } from '../lib/portfolio'
 import { cls, fmtBRL, fmtNum, MONTHS } from '../lib/format'
 import { valueFixedIncome } from '../lib/fixedIncome'
 import { Card, Empty } from '../ui'
@@ -16,7 +16,8 @@ const GRUPO: Record<string, string> = {
 
 export default function IR() {
   const { transactions, assets, dividends, fixedIncome, indices } = useStore()
-  const months = useMemo(() => computeIR(transactions, assets), [transactions, assets])
+  const amortizations = useMemo(() => amortizationsOf(dividends), [dividends])
+  const months = useMemo(() => computeIR(transactions, assets, amortizations), [transactions, assets, amortizations])
   const years = useMemo(() => {
     const s = new Set([...transactions.map((t) => t.date.slice(0, 4)), ...dividends.map((d) => d.date.slice(0, 4))])
     s.add(String(new Date().getFullYear() - 1))
@@ -28,8 +29,8 @@ export default function IR() {
   const bens = useMemo(() => {
     const end = `${year}-12-31`
     const prevEnd = `${Number(year) - 1}-12-31`
-    const cur = computePositions(transactions, end).positions
-    const prev = new Map(computePositions(transactions, prevEnd).positions.map((p) => [p.ticker, p]))
+    const cur = computePositions(transactions, { until: end, amortizations }).positions
+    const prev = new Map(computePositions(transactions, { until: prevEnd, amortizations }).positions.map((p) => [p.ticker, p]))
     const tickers = new Set([...cur.filter((p) => p.qty > 0).map((p) => p.ticker), ...[...prev.values()].filter((p) => p.qty > 0).map((p) => p.ticker)])
     const curMap = new Map(cur.map((p) => [p.ticker, p]))
     return [...tickers].sort().map((t) => ({
@@ -39,7 +40,7 @@ export default function IR() {
       cost: curMap.get(t)?.cost || 0,
       prevCost: prev.get(t)?.cost || 0,
     }))
-  }, [transactions, assets, year])
+  }, [transactions, assets, year, amortizations])
 
   const rf = useMemo(() => {
     const end = `${year}-12-31`

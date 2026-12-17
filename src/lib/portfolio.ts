@@ -51,18 +51,84 @@ export function sortTx(txs: Transaction[]) {
   return [...txs].sort((a, b) => a.date.localeCompare(b.date) || ORDER[a.type] - ORDER[b.type])
 }
 
+export interface PositionOptions {
+  /** data limite (inclusive) */
+  until?: string
+  /**
+   * Preço médio separado por corretora e somado no fim (como o Status Invest faz).
+   * Uma transferência entre corretoras (venda numa, compra na outra) passa a valer pelo preço da transferência.
+   */
+  perBroker?: boolean
+  /** Amortizações (FII, redução de capital) reduzem o custo da posição */
+  amortizations?: { date: string; ticker: string; amount: number; broker?: string | null }[]
+}
+
+interface Lot {
+  qty: number
+  cost: number
+}
+
 /** Calcula posições pelo preço médio (método da Receita) até uma data (inclusive) */
-export function computePositions(txs: Transaction[], until?: string) {
+export function computePositions(txs: Transaction[], opts: PositionOptions | string = {}) {
+  const o: PositionOptions = typeof opts === 'string' ? { until: opts } : opts
+  const { until, perBroker = false } = o
   const pos = new Map<string, Position>()
+  const lots = new Map<string, Map<string, Lot>>()
   const sales: Sale[] = []
-  for (const tx of sortTx(txs)) {
-    if (until && tx.date > until) break
-    const t = tx.ticker.toUpperCase()
+
+  type Ev = { date: string; ord: number; tx?: Transaction; am?: { ticker: string; amount: number; broker?: string | null } }
+  const evs: Ev[] = sortTx(txs).map((tx, i) => ({ date: tx.date, ord: i, tx }))
+  for (const a of o.amortizations || []) evs.push({ date: a.date, ord: 1e9, am: a })
+  evs.sort((a, b) => a.date.localeCompare(b.date) || a.ord - b.ord)
+
+  const getPos = (t: string, date: string) => {
     let p = pos.get(t)
     if (!p) {
-      p = { ticker: t, qty: 0, cost: 0, avg: 0, realized: 0, firstDate: tx.date }
+      p = { ticker: t, qty: 0, cost: 0, avg: 0, realized: 0, firstDate: date }
       pos.set(t, p)
     }
+    return p
+  }
+  const getLot = (t: string, broker?: string | null) => {
+    const key = perBroker ? (broker || '').trim().toUpperCase() : ''
+    let m = lots.get(t)
+    if (!m) lots.set(t, (m = new Map()))
+    let l = m.get(key)
+    if (!l) m.set(key, (l = { qty: 0, cost: 0 }))
+    return l
+  }
+  const sync = (p: Position) => {
+    let q = 0
+    let c = 0
+    for (const l of lots.get(p.ticker)?.values() || []) {
+      q += l.qty
+      if (l.qty > 1e-9) c += l.cost
+    }
+    p.qty = Math.abs(q) <= 1e-9 ? 0 : q
+    p.cost = p.qty > 1e-9 ? c : 0
+    p.avg = p.qty > 1e-9 ? p.cost / p.qty : 0
+  }
+
+  for (const ev of evs) {
+    if (until && ev.date > until) break
+    if (ev.am) {
+      // amortização: devolve capital e reduz o custo (na corretora que recebeu; se não houver posição lá, nas demais)
+      const t = ev.am.ticker.toUpperCase()
+      const p = pos.get(t)
+      const m = lots.get(t)
+      if (!p || !m || p.qty <= 1e-9) continue
+      let targets = [...m.values()].filter((l) => l.qty > 1e-9)
+      const own = perBroker ? m.get((ev.am.broker || '').trim().toUpperCase()) : undefined
+      if (own && own.qty > 1e-9) targets = [own]
+      const tq = targets.reduce((s, l) => s + l.qty, 0)
+      for (const l of targets) l.cost = Math.max(0, l.cost - (Number(ev.am.amount) || 0) * (l.qty / tq))
+      sync(p)
+      continue
+    }
+    const tx = ev.tx!
+    const t = tx.ticker.toUpperCase()
+    const p = getPos(t, tx.date)
+    const l = getLot(t, tx.broker)
     const q = Number(tx.quantity) || 0
     const price = Number(tx.price) || 0
     const fees = Number(tx.fees) || 0
@@ -71,50 +137,56 @@ export function computePositions(txs: Transaction[], until?: string) {
       case 'conv_in': {
         if (p.qty <= 1e-9) p.firstDate = tx.date
         // se havia venda a descoberto (venda maior que a posição registrada), a compra primeiro zera essa diferença
-        const cover = p.qty < 0 ? Math.min(q, -p.qty) : 0
-        p.qty += q
-        p.cost += q > 0 ? ((q - cover) / q) * (q * price + fees) : 0
+        const cover = l.qty < 0 ? Math.min(q, -l.qty) : 0
+        l.qty += q
+        l.cost += q > 0 ? ((q - cover) / q) * (q * price + fees) : 0
         break
       }
       case 'sell': {
-        const avg = p.qty > 0 ? p.cost / p.qty : 0
-        const sold = Math.min(q, Math.max(p.qty, 0))
+        const avg = l.qty > 0 ? l.cost / l.qty : 0
+        const sold = Math.min(q, Math.max(l.qty, 0))
         const basis = avg * sold
         const value = q * price
         const profit = value - fees - basis
         p.realized += profit
-        p.cost -= basis
-        p.qty -= q
-        if (p.qty <= 1e-9) p.cost = 0
-        if (Math.abs(p.qty) <= 1e-9) p.qty = 0
+        l.cost -= basis
+        l.qty -= q
+        if (l.qty <= 1e-9) l.cost = 0
+        if (Math.abs(l.qty) <= 1e-9) l.qty = 0
         sales.push({ date: tx.date, ticker: t, qty: q, value, costBasis: basis, profit })
         break
       }
       case 'conv_out': {
         // conversão/incorporação: o ativo sai pelo custo, sem lucro ou prejuízo
-        const avg = p.qty > 0 ? p.cost / p.qty : 0
-        p.cost -= avg * Math.min(q, Math.max(p.qty, 0))
-        p.qty -= q
-        if (p.qty <= 1e-9) {
-          p.qty = 0
-          p.cost = 0
+        const avg = l.qty > 0 ? l.cost / l.qty : 0
+        l.cost -= avg * Math.min(q, Math.max(l.qty, 0))
+        l.qty -= q
+        if (l.qty <= 1e-9) {
+          l.qty = 0
+          l.cost = 0
         }
         break
       }
       case 'split':
-        if (q > 0) p.qty *= q
+        if (q > 0) for (const x of lots.get(t)!.values()) x.qty *= q
         break
       case 'inplit':
-        if (q > 0) p.qty /= q
+        if (q > 0) for (const x of lots.get(t)!.values()) x.qty /= q
         break
       case 'bonus':
-        p.qty += q
-        p.cost += q * price
+        l.qty += q
+        l.cost += q * price
         break
     }
-    p.avg = p.qty > 1e-9 ? p.cost / p.qty : 0
+    sync(p)
   }
   return { positions: [...pos.values()], sales }
+}
+
+/** Amortizações a partir da lista de proventos (só as já pagas) */
+export function amortizationsOf(divs: { date: string; ticker: string; type: string; amount: number; broker?: string | null }[]) {
+  const today = new Date().toISOString().slice(0, 10)
+  return divs.filter((d) => d.type === 'Amortização' && d.date <= today)
 }
 
 export const TX_LABEL: Record<string, string> = {
@@ -147,8 +219,12 @@ export interface IrMonth {
   darf: number
 }
 
-export function computeIR(txs: Transaction[], assets: Map<string, AssetInfo>): IrMonth[] {
-  const { sales } = computePositions(txs)
+export function computeIR(
+  txs: Transaction[],
+  assets: Map<string, AssetInfo>,
+  amortizations: PositionOptions['amortizations'] = [],
+): IrMonth[] {
+  const { sales } = computePositions(txs, { amortizations })
   const byMonth = new Map<string, IrMonth>()
   for (const s of sales) {
     if (!IR_CLASSES.has(classOf(s.ticker, assets))) continue

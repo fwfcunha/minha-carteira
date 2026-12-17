@@ -84,6 +84,26 @@ export interface FiValue {
 }
 
 export function valueFixedIncome(fi: FixedIncome, idx: Indices, asOf: string): FiValue {
+  const v = modelValue(fi, idx, asOf)
+  // calibra pelo valor que o Status Invest informou na importação: parte dele e aplica só a variação do índice desde então
+  const rv = Number(fi.ref_value)
+  if (v.status === 'ativo' && !v.manual && rv > 0 && fi.ref_date && fi.ref_date <= asOf && fi.ref_date >= fi.start_date) {
+    const atRef = modelValue(fi, idx, fi.ref_date).gross
+    const gross = atRef > 0 ? rv * (v.gross / atRef) : rv
+    return withTax(fi, gross, v.status, v.du, false, asOf)
+  }
+  return v
+}
+
+function withTax(fi: FixedIncome, gross: number, status: FiValue['status'], du: number, manual: boolean, end: string): FiValue {
+  const amount = Number(fi.amount)
+  const profit = gross - amount
+  const ir = fi.tax_exempt ? 0 : irRate(daysBetween(fi.start_date, end))
+  const irValue = Math.max(0, profit) * (ir / 100)
+  return { gross, net: gross - irValue, profit, ir: irValue, irRate: ir, du, status, manual }
+}
+
+function modelValue(fi: FixedIncome, idx: Indices, asOf: string): FiValue {
   const amount = Number(fi.amount)
   const rate = Number(fi.rate) || 0
   let end = asOf

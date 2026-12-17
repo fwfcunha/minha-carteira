@@ -67,6 +67,7 @@ export const CLASS_COLOR: Record<string, string> = {
   Cripto: '#f97316',
   Outro: '#94a3b8',
   'Renda Fixa': '#c084fc',
+  Caixa: '#cbd5e1',
 }
 export const CLASS_LABEL: Record<string, string> = {
   Ação: 'Ações',
@@ -82,5 +83,6 @@ export const CLASS_LABEL: Record<string, string> = {
   Cripto: 'Criptomoedas',
   Outro: 'Outros',
   'Renda Fixa': 'CDB / LCI / LCA',
+  Caixa: 'Caixa',
 }
 export const classLabel = (c: string) => CLASS_LABEL[c] || c

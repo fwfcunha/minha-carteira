@@ -94,6 +94,10 @@ exception when duplicate_table or duplicate_object then null; end $$;
 alter table public.assets add column if not exists last_price numeric;
 alter table public.assets add column if not exists last_price_date date;
 alter table public.settings add column if not exists usd_brl numeric;
+alter table public.settings add column if not exists cash numeric;
+alter table public.settings add column if not exists cash_date date;
+alter table public.fixed_income add column if not exists ref_value numeric;
+alter table public.fixed_income add column if not exists ref_date date;
 
 do $$
 declare t text;
