@@ -15,6 +15,7 @@ export default function Patrimonio() {
   const { summary, holdings, fiHoldings, snapshots, refreshQuotes, quotesLoading, quoteErrors, dividends, usdBrl, usdBrlSource } = useStore()
   const [q, setQ] = useState('')
   const [edit, setEdit] = useState<Holding | null>(null)
+  const [treeMode, setTreeMode] = useState<'gain' | 'class'>('gain')
 
   useEffect(() => {
     refreshQuotes()
@@ -48,8 +49,13 @@ export default function Patrimonio() {
   const tree = useMemo(
     () =>
       [
-        ...holdings.map((h) => ({ name: h.ticker, size: h.value, cls: h.cls })),
-        ...rf.map((f) => ({ name: f.kind + ' ' + (findBank(f.issuer)?.short || (f.issuer || '').split(' ')[0]), size: f.v.gross, cls: 'Renda Fixa' })),
+        ...holdings.map((h) => ({ name: h.ticker, size: h.value, cls: h.cls, gain: h.gainPct })),
+        ...rf.map((f) => ({
+          name: f.kind + ' ' + (findBank(f.issuer)?.short || (f.issuer || '').split(' ')[0]),
+          size: f.v.gross,
+          cls: 'Renda Fixa',
+          gain: Number(f.amount) > 0 ? ((f.v.gross - Number(f.amount)) / Number(f.amount)) * 100 : 0,
+        })),
       ].filter((x) => x.size > 0),
     [holdings, rf],
   )
@@ -150,9 +156,17 @@ export default function Patrimonio() {
             </ResponsiveContainer>
           )}
         </Card>
-        <Card title="Mapa dos ativos">
+        <Card
+          title="Mapa dos ativos"
+          actions={
+            <div className="seg">
+              <button className={treeMode === 'gain' ? 'on' : ''} onClick={() => setTreeMode('gain')}>Lucro / prejuízo</button>
+              <button className={treeMode === 'class' ? 'on' : ''} onClick={() => setTreeMode('class')}>Categoria</button>
+            </div>
+          }
+        >
           <ResponsiveContainer width="100%" height={300}>
-            <Treemap data={tree} dataKey="size" nameKey="name" isAnimationActive={false} content={<TreeCell total={summary.total} />}>
+            <Treemap data={tree} dataKey="size" nameKey="name" isAnimationActive={false} content={<TreeCell total={summary.total} mode={treeMode} />}>
               <Tooltip formatter={(v: any) => `${fmtBRL(Number(v))} (${fmtPct((Number(v) / summary.total) * 100)})`} />
             </Treemap>
           </ResponsiveContainer>
@@ -171,21 +185,30 @@ export default function Patrimonio() {
   )
 }
 
+/** verde para lucro, vermelho para prejuízo; mais forte quanto maior o resultado (satura em ±30%) */
+function gainColor(g: number) {
+  const t = Math.min(1, Math.abs(g || 0) / 30)
+  const mix = (a: number[], b: number[]) => `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * (0.35 + 0.65 * t))).join(',')})`
+  const neutral = [71, 85, 105]
+  return g >= 0 ? mix(neutral, [22, 163, 74]) : mix(neutral, [220, 38, 38])
+}
+
 function TreeCell(props: any) {
-  const { x, y, width, height, name, size, cls: c, total } = props
+  const { x, y, width, height, name, size, cls: c, total, gain, mode } = props
   if (width <= 0 || height <= 0 || !name) return null
+  const fill = mode === 'gain' ? gainColor(gain) : CLASS_COLOR[c] || '#64748b'
   const show = width > 46 && height > 26
   return (
     <g>
-      <rect x={x} y={y} width={width} height={height} fill={CLASS_COLOR[c] || '#64748b'} fillOpacity={0.85} stroke="#0b1120" strokeWidth={2} rx={4} />
+      <rect x={x} y={y} width={width} height={height} fill={fill} fillOpacity={0.9} stroke="#0b1120" strokeWidth={2} rx={4} />
       {show && (
         <>
-          <text x={x + 6} y={y + 16} fill="#0b1120" fontSize={12} fontWeight={700}>
+          <text x={x + 6} y={y + 16} fill={mode === 'gain' ? '#fff' : '#0b1120'} fontSize={12} fontWeight={700}>
             {String(name).slice(0, Math.floor(width / 7.5))}
           </text>
           {height > 40 && (
-            <text x={x + 6} y={y + 31} fill="#0b1120" fontSize={11}>
-              {fmtPct((size / total) * 100)}
+            <text x={x + 6} y={y + 31} fill={mode === 'gain' ? '#f1f5f9' : '#0b1120'} fontSize={11}>
+              {mode === 'gain' ? `${gain >= 0 ? '+' : ''}${fmtPct(gain)}` : fmtPct((size / total) * 100)}
             </text>
           )}
         </>

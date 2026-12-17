@@ -52,7 +52,7 @@ export function Empty({ children }: { children: ReactNode }) {
   return <div className="empty">{children}</div>
 }
 
-export const PALETTE = ['#38bdf8', '#34d399', '#fbbf24', '#a78bfa', '#f472b6', '#fb923c', '#a3e635', '#2dd4bf', '#f87171', '#94a3b8']
+export const PALETTE = ['#38bdf8', '#34d399', '#fbbf24', '#a78bfa', '#f472b6', '#fb923c', '#a3e635', '#2dd4bf', '#e879f9', '#94a3b8']
 export const CLASS_COLOR: Record<string, string> = {
   Ação: '#38bdf8',
   FII: '#34d399',
@@ -66,7 +66,7 @@ export const CLASS_COLOR: Record<string, string> = {
   'ETF Exterior': '#facc15',
   Cripto: '#f97316',
   Outro: '#94a3b8',
-  'Renda Fixa': '#f87171',
+  'Renda Fixa': '#c084fc',
 }
 export const CLASS_LABEL: Record<string, string> = {
   Ação: 'Ações',
