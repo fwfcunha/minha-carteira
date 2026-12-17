@@ -91,7 +91,8 @@ export function valueFixedIncome(fi: FixedIncome, idx: Indices, asOf: string): F
   if (fi.redeemed_at && fi.redeemed_at <= asOf) {
     end = fi.redeemed_at
     status = 'resgatado'
-  } else if (fi.maturity_date && fi.maturity_date <= asOf) {
+  } else if (fi.maturity_date && fi.maturity_date < asOf) {
+    // no dia do vencimento a aplicação ainda conta como ativa (o resgate cai no fim do dia)
     end = fi.maturity_date
     status = 'vencido'
   }
