@@ -12,7 +12,7 @@ import { Card, CLASS_COLOR, classLabel, Empty, Field, Modal } from '../ui'
 const tipBRL = (v: any) => fmtBRL(Number(v))
 
 export default function Patrimonio() {
-  const { summary, holdings, fiHoldings, snapshots, refreshQuotes, quotesLoading, quoteErrors, dividends, indices, usdBrl, usdBrlSource } = useStore()
+  const { summary, holdings, fiHoldings, snapshots, refreshQuotes, quotesLoading, quoteErrors, dividends, indices, usdBrl, usdBrlSource, wallet } = useStore()
   const [q, setQ] = useState('')
   const [edit, setEdit] = useState<Holding | null>(null)
   const [treeMode, setTreeMode] = useState<'gain' | 'class'>('gain')
@@ -148,7 +148,9 @@ export default function Patrimonio() {
 
       <div className="grid2">
         <Card title="Evolução do patrimônio">
-          {snapshots.length < 2 ? (
+          {wallet ? (
+            <Empty>A evolução é registrada para a carteira inteira. Escolha "Carteira inteira" no menu para ver o gráfico.</Empty>
+          ) : snapshots.length < 2 ? (
             <Empty>O gráfico se forma com o uso: cada dia em que você abre o site, o patrimônio do dia é registrado.</Empty>
           ) : (
             <ResponsiveContainer width="100%" height={300}>
