@@ -25,6 +25,14 @@ async function get(url) {
   throw new Error('falhou: ' + url)
 }
 
+await mkdir('public/data', { recursive: true })
+async function reuse(err) {
+  console.warn('Nasdaq indisponível (' + err.message + '); reaproveitando as cotações já publicadas')
+  const prev = process.env.PAGES_URL && (await fetch(process.env.PAGES_URL + 'data/us-quotes.json').catch(() => null))
+  if (!prev || !prev.ok) throw err
+  await writeFile('public/data/us-quotes.json', await prev.text())
+}
+try {
 const q = {}
 const stocks = await get('https://api.nasdaq.com/api/screener/stocks?tableonly=true&limit=25000&download=true')
 for (const r of stocks?.data?.rows || []) {
@@ -38,6 +46,8 @@ for (const r of etfs?.data?.data?.rows || etfs?.data?.rows || []) {
 }
 const n = Object.keys(q).length
 if (n < 1000) throw new Error('poucas cotações: ' + n)
-await mkdir('public/data', { recursive: true })
 await writeFile('public/data/us-quotes.json', JSON.stringify({ updatedAt: new Date().toISOString(), q }))
 console.log('cotações dos EUA:', n)
+} catch (e) {
+  await reuse(e)
+}

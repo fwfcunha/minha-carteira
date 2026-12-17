@@ -12,7 +12,7 @@ import { Card, CLASS_COLOR, classLabel, Empty, Field, Modal } from '../ui'
 const tipBRL = (v: any) => fmtBRL(Number(v))
 
 export default function Patrimonio() {
-  const { summary, holdings, fiHoldings, snapshots, refreshQuotes, quotesLoading, quoteErrors, dividends, usdBrl, usdBrlSource } = useStore()
+  const { summary, holdings, fiHoldings, snapshots, refreshQuotes, quotesLoading, quoteErrors, dividends, indices, usdBrl, usdBrlSource } = useStore()
   const [q, setQ] = useState('')
   const [edit, setEdit] = useState<Holding | null>(null)
   const [treeMode, setTreeMode] = useState<'gain' | 'class'>('gain')
@@ -86,6 +86,12 @@ export default function Patrimonio() {
           </button>
         </div>
       </div>
+      {fiHoldings.length > 0 && !indices.cdi.length && (
+        <div className="alert">
+          Os índices do Banco Central (CDI, Selic, IPCA) não carregaram, então a renda fixa aparece pelo valor aplicado, sem rendimento. Recarregue a página em
+          alguns minutos.
+        </div>
+      )}
       {quoteErrors.length > 0 && (
         <div className="alert">Sem cotação automática para: {quoteErrors.join(', ')}. Para esses, o site usa o último preço importado ou o preço médio; você pode definir um preço manual no ✎ do ativo.</div>
       )}

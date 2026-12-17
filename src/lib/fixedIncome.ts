@@ -147,10 +147,29 @@ export function cdiAccum(idx: Indices, start: string, end: string) {
 }
 
 let cache: Promise<Indices> | null = null
+const IDX_KEY = 'mc_indices'
+/** Índices do BC publicados com o site; guarda a última cópia boa no navegador para nunca ficar sem eles */
 export function loadIndices(): Promise<Indices> {
   if (!cache)
     cache = fetch('./data/indices.json', { cache: 'no-cache' })
-      .then((r) => (r.ok ? r.json() : EMPTY_INDICES))
-      .catch(() => EMPTY_INDICES)
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null)
+      .then((j: Indices | null) => {
+        if (j && j.cdi?.length > 100) {
+          try {
+            localStorage.setItem(IDX_KEY, JSON.stringify(j))
+          } catch {
+            /* sem espaço */
+          }
+          return j
+        }
+        try {
+          const saved = JSON.parse(localStorage.getItem(IDX_KEY) || 'null')
+          if (saved?.cdi?.length) return saved as Indices
+        } catch {
+          /* ignora */
+        }
+        return EMPTY_INDICES
+      })
   return cache
 }

@@ -197,6 +197,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   // salva um retrato diário do patrimônio para o gráfico de evolução
   useEffect(() => {
     if (loading || quotesLoading || summary.total <= 0) return
+    // sem os índices do BC a renda fixa sairia pelo valor aplicado: não grava um retrato errado
+    if (fixedIncome.length && !indices.cdi.length) return
     const d = today()
     const ex = snapshots.find((s) => s.date === d)
     if (ex && Math.abs(ex.total - summary.total) < 0.01) return
@@ -206,7 +208,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setSnapshots((prev) => [...prev.filter((s) => s.date !== d), snap].sort((x, y) => x.date.localeCompare(y.date)))
     }, 3000)
     return () => clearTimeout(t)
-  }, [loading, quotesLoading, summary.total, summary.invested, snapshots])
+  }, [loading, quotesLoading, summary.total, summary.invested, snapshots, fixedIncome.length, indices.cdi.length])
 
   const value: Store = {
     loading, error, transactions, dividends, fixedIncome, assets, settings, snapshots, indices, quotes, quoteErrors,
