@@ -1,3 +1,4 @@
+import { findBank } from '../lib/banks'
 import { AssetLogo } from '../AssetLogo'
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -48,7 +49,7 @@ export default function Patrimonio() {
     () =>
       [
         ...holdings.map((h) => ({ name: h.ticker, size: h.value, cls: h.cls })),
-        ...rf.map((f) => ({ name: f.kind + ' ' + (f.issuer || '').split(' ')[0], size: f.v.gross, cls: 'Renda Fixa' })),
+        ...rf.map((f) => ({ name: f.kind + ' ' + (findBank(f.issuer)?.short || (f.issuer || '').split(' ')[0]), size: f.v.gross, cls: 'Renda Fixa' })),
       ].filter((x) => x.size > 0),
     [holdings, rf],
   )
@@ -332,7 +333,7 @@ function RfTable({ items, value, total }: { items: FiHolding[]; value: number; t
                 <tr key={f.id}>
                   <td>
                     <div className="tk">
-                    <AssetLogo ticker={f.id} cls="Renda Fixa" label={f.issuer || f.kind} size={26} />
+                    <AssetLogo ticker={f.id} cls="Renda Fixa" label={f.issuer || f.name} size={26} />
                     <b>{f.name}</b>
                     {f.tax_exempt && <span className="tag future">isento</span>}
                     </div>

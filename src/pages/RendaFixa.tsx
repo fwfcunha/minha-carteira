@@ -1,3 +1,4 @@
+import { AssetLogo } from '../AssetLogo'
 import { useMemo, useState } from 'react'
 import { useStore, type FiHolding } from '../lib/store'
 import { db } from '../lib/db'
@@ -119,8 +120,13 @@ export default function RendaFixa() {
           {list.map((f) => (
             <tr key={f.id}>
               <td>
-                <b>{f.name}</b>
-                <div className="muted small">{f.kind}{f.issuer ? ' · ' + f.issuer : ''}{f.broker ? ' · ' + f.broker : ''}{f.tax_exempt ? ' · isento' : ''}</div>
+                <div className="tk">
+                  <AssetLogo ticker={f.id} cls="Renda Fixa" label={f.issuer || f.name} size={28} />
+                  <div>
+                    <b>{f.name}</b>
+                    <div className="muted small">{f.kind}{f.issuer ? ' · ' + f.issuer : ''}{f.broker ? ' · ' + f.broker : ''}{f.tax_exempt ? ' · isento' : ''}</div>
+                  </div>
+                </div>
               </td>
               <td>{rateLabel(f)}{f.v.manual && <div className="muted small">valor manual</div>}</td>
               <td>{fmtDate(f.start_date)}</td>
