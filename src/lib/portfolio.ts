@@ -68,11 +68,14 @@ export function computePositions(txs: Transaction[], until?: string) {
     const fees = Number(tx.fees) || 0
     switch (tx.type) {
       case 'buy':
-      case 'conv_in':
+      case 'conv_in': {
         if (p.qty <= 1e-9) p.firstDate = tx.date
+        // se havia venda a descoberto (venda maior que a posição registrada), a compra primeiro zera essa diferença
+        const cover = p.qty < 0 ? Math.min(q, -p.qty) : 0
         p.qty += q
-        p.cost += q * price + fees
+        p.cost += q > 0 ? ((q - cover) / q) * (q * price + fees) : 0
         break
+      }
       case 'sell': {
         const avg = p.qty > 0 ? p.cost / p.qty : 0
         const sold = Math.min(q, Math.max(p.qty, 0))
@@ -82,10 +85,8 @@ export function computePositions(txs: Transaction[], until?: string) {
         p.realized += profit
         p.cost -= basis
         p.qty -= q
-        if (p.qty <= 1e-9) {
-          p.qty = 0
-          p.cost = 0
-        }
+        if (p.qty <= 1e-9) p.cost = 0
+        if (Math.abs(p.qty) <= 1e-9) p.qty = 0
         sales.push({ date: tx.date, ticker: t, qty: q, value, costBasis: basis, profit })
         break
       }
@@ -111,7 +112,7 @@ export function computePositions(txs: Transaction[], until?: string) {
         p.cost += q * price
         break
     }
-    p.avg = p.qty > 0 ? p.cost / p.qty : 0
+    p.avg = p.qty > 1e-9 ? p.cost / p.qty : 0
   }
   return { positions: [...pos.values()], sales }
 }
