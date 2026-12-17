@@ -3,7 +3,7 @@ import { db } from './db'
 import { NO_QUOTE_CLASSES, USD_CLASSES, type AssetClass, type AssetInfo, type Dividend, type FixedIncome, type Quote, type Settings, type Snapshot, type Transaction } from './types'
 import { classOf, computePositions, type Position } from './portfolio'
 import { EMPTY_INDICES, loadIndices, valueFixedIncome, type FiValue, type Indices } from './fixedIncome'
-import { cachedQuotes, fetchQuotes, fetchUsdBrl } from './quotes'
+import { cachedQuotes, fetchQuotes, fetchUsdBrl, type QuoteItem } from './quotes'
 import { today } from './format'
 
 /** Posição com valores de mercado. avg e price ficam na moeda do ativo; cost, value e gain em reais. */
@@ -176,7 +176,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const items = positions
         .filter((p) => p.qty > 1e-9 && !(Number(assets.get(p.ticker)?.manual_price) > 0))
         .filter((p) => !NO_QUOTE_CLASSES.has(classOf(p.ticker, assets)))
-        .map((p) => ({ ticker: p.ticker, crypto: classOf(p.ticker, assets) === 'Cripto' }))
+        .map((p) => {
+          const c = classOf(p.ticker, assets)
+          return { ticker: p.ticker, market: c === 'Cripto' ? 'crypto' : USD_CLASSES.has(c) ? 'us' : 'b3' } as QuoteItem
+        })
       if (!items.length) return
       setQuotesLoading(true)
       if (positions.some((p) => p.qty > 1e-9 && USD_CLASSES.has(classOf(p.ticker, assets)))) {

@@ -62,8 +62,9 @@ export default function Config() {
       {msg && <div className="alert">{msg}</div>}
       <Card title="Cotações (brapi.dev)">
         <p className="small muted">
-          As cotações vêm da <a href="https://brapi.dev/dashboard" target="_blank" rel="noreferrer">brapi.dev</a>. Crie uma conta gratuita e cole o token aqui
-          (plano grátis: 15 mil consultas/mês, atraso de ~30 min). O token fica salvo no seu banco, protegido pelo login.
+          As cotações já funcionam sem token: B3 pela lista pública da <a href="https://brapi.dev" target="_blank" rel="noreferrer">brapi.dev</a>, dólar pela
+          AwesomeAPI e ações/ETFs dos EUA por um arquivo que o GitHub atualiza todo dia útil às 18:30. O token da brapi (conta gratuita) só é preciso para
+          criptomoedas e para ativos que não aparecem nessas listas.
         </p>
         <div className="row gap">
           <Field label="Token"><input value={token} onChange={(e) => setToken(e.target.value)} style={{ width: 320 }} type="password" /></Field>

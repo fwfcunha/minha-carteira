@@ -12,7 +12,7 @@ import { Card, CLASS_COLOR, classLabel, Empty, Field, Modal } from '../ui'
 const tipBRL = (v: any) => fmtBRL(Number(v))
 
 export default function Patrimonio() {
-  const { summary, holdings, fiHoldings, snapshots, refreshQuotes, quotesLoading, quoteErrors, settings, dividends, usdBrl, usdBrlSource } = useStore()
+  const { summary, holdings, fiHoldings, snapshots, refreshQuotes, quotesLoading, quoteErrors, dividends, usdBrl, usdBrlSource } = useStore()
   const [q, setQ] = useState('')
   const [edit, setEdit] = useState<Holding | null>(null)
 
@@ -80,14 +80,8 @@ export default function Patrimonio() {
           </button>
         </div>
       </div>
-      {!settings.brapi_token && (
-        <div className="alert info">
-          Para cotações automáticas, cadastre um token gratuito da brapi.dev em <Link to="/config">Configurações</Link>. Enquanto isso, o site usa o último preço
-          importado.
-        </div>
-      )}
       {quoteErrors.length > 0 && (
-        <div className="alert">Sem cotação para: {quoteErrors.join(', ')}. Usando o último preço importado ou o preço médio.</div>
+        <div className="alert">Sem cotação automática para: {quoteErrors.join(', ')}. Para esses, o site usa o último preço importado ou o preço médio; você pode definir um preço manual no ✎ do ativo.</div>
       )}
 
       <Card>

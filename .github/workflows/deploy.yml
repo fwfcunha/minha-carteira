@@ -5,6 +5,7 @@ on:
     branches: [main]
   schedule:
     - cron: '0 9 * * 1-6' # todo dia útil às 06:00 (Brasília): atualiza CDI/Selic/IPCA
+    - cron: '30 21 * * 1-5' # 18:30 (Brasília), depois do fechamento nos EUA: atualiza as cotações de lá
   workflow_dispatch:
 
 permissions:
@@ -28,6 +29,9 @@ jobs:
       - run: npm ci
       - name: Baixar índices do Banco Central
         run: node scripts/fetch-indices.mjs
+        continue-on-error: true
+      - name: Baixar cotações dos EUA (Nasdaq)
+        run: node scripts/fetch-us-quotes.mjs
         continue-on-error: true
       - name: Build
         run: npm run build
