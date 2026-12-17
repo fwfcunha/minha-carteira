@@ -19,6 +19,8 @@ export interface SiExport {
   exportedAt: string
   transactions: any[]
   earnings: any[]
+  /** proventos lançados à mão no Status Invest (juros de CDB, cupons do Tesouro etc.) */
+  manualEarnings?: any[]
   fixedIncome: any[]
   patrimony: any[]
   cash?: { value: string; date?: string } | null
@@ -40,6 +42,7 @@ const tx=await post('/admwallet/transactionmainresult','brokerId=&groupView=0&ty
 say('Tourinho: lendo proventos…');
 const ea=await post('/admwallet/allearningresult','brokerId=&groupView=0&type=5&dividendRankType=0&dateI=&dateF=&guid=&currency=0');
 say('Tourinho: lendo renda fixa e patrimônio…');
+const me=await post('/admwallet/allmanualproventsresult','brokerId=&groupView=0&type=5&dividendRankType=0&dateI=&dateF=&guid=&currency=0').catch(()=>null);
 const rf=await fetch('/AdmWallet/AtivosRendaFixa',{headers:H,credentials:'include'}).then(r=>r.json());
 const pa=await fetch('/AdmWallet/PatrimonyAssetCompleteResult',{headers:H,credentials:'include'}).then(r=>r.json());
 const cp=await fetch('/AdmWallet/CashPositionResume',{headers:H,credentials:'include'}).then(r=>r.json()).catch(()=>null);
@@ -47,6 +50,7 @@ const pick=(o,ks)=>{const r={};for(const k of ks)r[k]=o[k];return r};
 const data={source:'statusinvest',version:1,exportedAt:new Date().toISOString(),cash:cp&&cp.data?{value:cp.data.value_F,date:cp.data.lastChange_F}:null,
 transactions:(tx.data[0].item2||[]).map(x=>pick(x,['id','code','name','categoryId','operationType_F','quantity','unitValue','brokerage','fees','taxes','irrf','broker','referenceDate'])),
 earnings:(ea.data[0].list||[]).map(x=>pick(x,['code','name','categoryId','dividendTypeName','paymentDate','dateCom','netTotalValue','totalValue','status','brokerId','brokerName'])),
+manualEarnings:((me&&me.data&&(me.data.list||(me.data[0]&&me.data[0].list)||me.data))||[]).map(x=>pick(x,['id','code','description','categoryId','dividendTypeName','paymentDate','dateCom','netTotalValue','totalValue','brokerName'])),
 fixedIncome:(rf||[]).map(x=>pick(x,['id','displayName','investimentType_F','emissorName','brokerName','indexerType_F','rateType_F','rate','firstDate','expiredate','initalValue','withdrawalValue','currentValue','referenceDate','dailyLiquidity'])),
 patrimony:(pa.data.list||[]).flatMap(c=>(c.assets||[]).map(a=>pick(a,['code','name','categoryId','price','currencyQuote','currentCurrency','referenceDate','quantity','unitValue','currentValue'])))};
 const n='transações: '+data.transactions.length+', proventos: '+data.earnings.length+', renda fixa: '+data.fixedIncome.length;
@@ -170,6 +174,17 @@ export function parseSiExport(data: SiExport): SiParsed {
     const cur = divMap.get(key)
     if (cur) cur.amount = r2(cur.amount + amount)
     else divMap.set(key, { date, ticker, type, amount: r2(amount), broker: x.brokerName || null, source: SI_SOURCE, import_key: key })
+  }
+
+  // proventos manuais do Status Invest: muitos não têm ativo (juros de CDB); usa a descrição como nome
+  for (const x of data.manualEarnings || []) {
+    const ticker = String(x.code || '').toUpperCase() || String(x.description || '').trim().slice(0, 60) || 'RENDA FIXA'
+    const date = d10(x.paymentDate) || d10(x.dateCom)
+    const amount = num(x.netTotalValue) || num(x.totalValue)
+    if (!date || !amount) continue
+    if (date > today) futureDividends += amount
+    const key = `si:m:${x.id ?? `${ticker}:${date}:${amount}`}`
+    divMap.set(key, { date, ticker, type: divType(x.dividendTypeName), amount: r2(amount), broker: x.brokerName || null, source: SI_SOURCE, import_key: key })
   }
 
   const fixedIncome: Omit<FixedIncome, 'id'>[] = (data.fixedIncome || []).map((x) => {
