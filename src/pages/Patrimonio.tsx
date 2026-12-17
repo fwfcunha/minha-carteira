@@ -1,3 +1,4 @@
+import { AssetLogo } from '../AssetLogo'
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Area, AreaChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, Treemap, XAxis, YAxis } from 'recharts'
@@ -241,7 +242,7 @@ function CategoryTable({ c, items, value, total, onEdit }: { c: string; items: H
                   <tr key={h.ticker}>
                     <td>
                       <div className="tk">
-                        <span className="tk-av" style={{ background: CLASS_COLOR[h.cls] }}>{h.ticker.slice(0, 4)}</span>
+                        <AssetLogo ticker={h.ticker} cls={h.cls} label={h.name} />
                         <div>
                           <b>{h.name && h.ticker.includes('-') ? h.name : h.ticker}</b>
                           <div className="muted small">{h.ticker.includes('-') ? '' : h.name}</div>
@@ -330,8 +331,11 @@ function RfTable({ items, value, total }: { items: FiHolding[]; value: number; t
               {items.map((f) => (
                 <tr key={f.id}>
                   <td>
+                    <div className="tk">
+                    <AssetLogo ticker={f.id} cls="Renda Fixa" label={f.issuer || f.kind} size={26} />
                     <b>{f.name}</b>
-                    {f.tax_exempt && <span className="tag future" style={{ marginLeft: 6 }}>isento</span>}
+                    {f.tax_exempt && <span className="tag future">isento</span>}
+                    </div>
                   </td>
                   <td className="small">{f.broker}</td>
                   <td>{fmtDate(f.start_date)}</td>

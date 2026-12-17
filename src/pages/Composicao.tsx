@@ -1,3 +1,4 @@
+import { AssetLogo } from '../AssetLogo'
 import { useEffect, useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
@@ -140,13 +141,13 @@ export default function Composicao() {
   )
 }
 
-function MoverList({ items }: { items: { ticker: string; changePct?: number; price: number | null; currency: 'BRL' | 'USD' }[] }) {
+function MoverList({ items }: { items: { ticker: string; cls: string; name?: string | null; changePct?: number; price: number | null; currency: 'BRL' | 'USD' }[] }) {
   return (
     <table>
       <tbody>
         {items.map((h) => (
           <tr key={h.ticker}>
-            <td><b>{h.ticker}</b></td>
+            <td><div className="tk"><AssetLogo ticker={h.ticker} cls={h.cls} label={h.name} size={24} /><b>{h.ticker}</b></div></td>
             <td className="num">{fmtMoney(h.price, h.currency)}</td>
             <td className={'num ' + cls(h.changePct || 0)}>{fmtPct(h.changePct)}</td>
           </tr>

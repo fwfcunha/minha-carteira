@@ -1,3 +1,4 @@
+import { AssetLogo } from '../AssetLogo'
 import { useMemo, useState } from 'react'
 import { useStore } from '../lib/store'
 import { db } from '../lib/db'
@@ -151,7 +152,7 @@ export default function Lancamentos() {
                   <tr key={t.id}>
                     <td><input type="checkbox" checked={sel.has(t.id)} onChange={() => toggle(t.id)} /></td>
                     <td>{fmtDate(t.date)}</td>
-                    <td><b>{t.ticker}</b></td>
+                    <td><div className="tk"><AssetLogo ticker={t.ticker} cls={classOf(t.ticker, assets)} label={assets.get(t.ticker)?.name} size={24} /><b>{t.ticker}</b></div></td>
                     <td><span className={'tag ' + t.type}>{TX_LABEL[t.type]}</span></td>
                     <td className="num">{fmtNum(t.quantity)}</td>
                     <td className="num">{t.type === 'split' || t.type === 'inplit' ? '—' : fmtMoney(t.price, cur(t.ticker))}</td>

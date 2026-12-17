@@ -1,3 +1,5 @@
+import { AssetLogo } from '../AssetLogo'
+import { classOf } from '../lib/portfolio'
 import { useMemo, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useStore } from '../lib/store'
@@ -10,7 +12,7 @@ const TYPES: DividendType[] = ['Dividendo', 'JCP', 'Rendimento', 'Amortização'
 const COLORS: Record<string, string> = { Dividendo: '#38bdf8', JCP: '#fbbf24', Rendimento: '#34d399', Amortização: '#a78bfa', Outro: '#94a3b8' }
 
 export default function Proventos() {
-  const { dividends, reload, holdings } = useStore()
+  const { dividends, reload, holdings, assets } = useStore()
   const years = useMemo(() => [...new Set(dividends.map((d) => d.date.slice(0, 4)))].sort().reverse(), [dividends])
   const [year, setYear] = useState(String(new Date().getFullYear()))
   const [f, setF] = useState({ date: today(), ticker: '', type: 'Dividendo' as DividendType, amount: '' })
@@ -132,7 +134,7 @@ export default function Proventos() {
                 {list.slice(0, 500).map((d) => (
                   <tr key={d.id}>
                     <td>{fmtDate(d.date)}{d.date > td && <span className="tag future" style={{ marginLeft: 6 }}>a receber</span>}</td>
-                    <td><b>{d.ticker}</b></td>
+                    <td><div className="tk"><AssetLogo ticker={d.ticker} cls={classOf(d.ticker, assets)} label={assets.get(d.ticker)?.name} size={24} /><b>{d.ticker}</b></div></td>
                     <td><span className="tag" style={{ background: COLORS[d.type] + '22', color: COLORS[d.type] }}>{d.type}</span></td>
                     <td className="num">{fmtBRL(Number(d.amount))}</td>
                     <td className="small">{d.broker}</td>

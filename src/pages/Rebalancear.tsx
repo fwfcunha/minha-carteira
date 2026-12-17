@@ -1,3 +1,4 @@
+import { AssetLogo } from '../AssetLogo'
 import { useMemo, useState } from 'react'
 import { useStore } from '../lib/store'
 import { db } from '../lib/db'
@@ -103,7 +104,7 @@ export default function Rebalancear() {
                         const price = h.price ?? h.avg
                         return (
                           <tr key={h.ticker}>
-                            <td><b>{h.ticker}</b></td>
+                            <td><div className="tk"><AssetLogo ticker={h.ticker} cls={h.cls} label={h.name} size={24} /><b>{h.ticker}</b></div></td>
                             <td className="num">{fmtBRL(h.value)}</td>
                             <td className="num">{fmtPct((h.value / cv) * 100)}</td>
                             <td className="num"><input className="pct" value={assetTargets[h.ticker] || ''} onChange={(e) => setAssetTargets({ ...assetTargets, [h.ticker]: e.target.value })} placeholder="0" /></td>
