@@ -8,7 +8,8 @@ import { Card } from '../ui'
 import ImportarSI from './ImportarSI'
 
 export default function Importar() {
-  const { reload, transactions, dividends } = useStore()
+  const { reload, all } = useStore()
+  const { transactions, dividends } = all
   const [files, setFiles] = useState<File[]>([])
   const [tradesFromMov, setTradesFromMov] = useState(false)
   const [results, setResults] = useState<ImportResult[] | null>(null)

@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { db } from './db'
-import { NO_QUOTE_CLASSES, USD_CLASSES, type AssetClass, type AssetInfo, type Dividend, type FixedIncome, type Quote, type Settings, type Snapshot, type Transaction } from './types'
+import { DEFAULT_WALLETS, NO_QUOTE_CLASSES, USD_CLASSES, type Wallet, type AssetClass, type AssetInfo, type Dividend, type FixedIncome, type Quote, type Settings, type Snapshot, type Transaction } from './types'
 import { amortizationsOf, classOf, computePositions, type Position } from './portfolio'
 import { EMPTY_INDICES, loadIndices, valueFixedIncome, type FiValue, type Indices } from './fixedIncome'
 import { cachedQuotes, fetchQuotes, fetchUsdBrl, type QuoteItem } from './quotes'
@@ -26,12 +26,31 @@ export interface FiHolding extends FixedIncome {
   v: FiValue
 }
 
+/** Provento lançado à mão (no Status Invest ou aqui): juros de renda fixa, cupons etc. */
+export const isManualDividend = (d: Dividend) => d.source === 'manual' || String(d.import_key || '').startsWith('si:m:')
+
+/** Categoria de um provento: os manuais sem ativo conhecido (juros de CDB/LCI) contam como renda fixa */
+export function dividendClass(d: Dividend, assets: Map<string, AssetInfo>): string {
+  if (isManualDividend(d) && !assets.has(d.ticker.toUpperCase())) {
+    const c = classOf(d.ticker, assets)
+    return c === 'Outro' ? 'Renda Fixa' : c
+  }
+  return classOf(d.ticker, assets)
+}
+
 interface Store {
   loading: boolean
   error: string | null
+  /** dados da subcarteira escolhida (ou de tudo, se nenhuma) */
   transactions: Transaction[]
   dividends: Dividend[]
   fixedIncome: FixedIncome[]
+  /** dados completos, sem filtro de subcarteira (IR, backup) */
+  all: { transactions: Transaction[]; dividends: Dividend[]; fixedIncome: FixedIncome[]; summary: Store['summary']; holdings: Holding[]; fiHoldings: FiHolding[]; snapshots: Snapshot[] }
+  wallets: Wallet[]
+  wallet: Wallet | null
+  setWallet: (id: string | null) => void
+  saveWallets: (w: Wallet[]) => Promise<void>
   assets: Map<string, AssetInfo>
   settings: Settings
   snapshots: Snapshot[]
@@ -63,6 +82,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [quotes, setQuotes] = useState<Record<string, Quote>>(cachedQuotes())
   const [quoteErrors, setQuoteErrors] = useState<string[]>([])
   const [quotesLoading, setQuotesLoading] = useState(false)
+  const [walletId, setWalletId] = useState<string | null>(() => localStorage.getItem('mc_wallet') || null)
 
   const reload = useCallback(async () => {
     try {
@@ -161,7 +181,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return fixedIncome.map((f) => ({ ...f, v: valueFixedIncome(f, indices, d) }))
   }, [fixedIncome, indices])
 
-  const summary = useMemo(() => {
+  const fullSummary = useMemo(() => {
     const variable = holdings.reduce((s, h) => s + h.value, 0)
     const active = fiHoldings.filter((f) => f.v.status === 'ativo')
     const fixed = active.reduce((s, f) => s + f.v.gross, 0)
@@ -198,6 +218,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   // salva um retrato diário do patrimônio para o gráfico de evolução
   useEffect(() => {
+    const summary = fullSummary
     if (loading || quotesLoading || summary.total <= 0) return
     // sem os índices do BC a renda fixa sairia pelo valor aplicado: não grava um retrato errado
     if (fixedIncome.length && !indices.cdi.length) return
@@ -210,11 +231,64 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setSnapshots((prev) => [...prev.filter((s) => s.date !== d), snap].sort((x, y) => x.date.localeCompare(y.date)))
     }, 3000)
     return () => clearTimeout(t)
-  }, [loading, quotesLoading, summary.total, summary.invested, snapshots, fixedIncome.length, indices.cdi.length])
+  }, [loading, quotesLoading, fullSummary, snapshots, fixedIncome.length, indices.cdi.length])
+
+  // ---------- subcarteiras ----------
+  const wallets = settings.wallets && settings.wallets.length ? settings.wallets : DEFAULT_WALLETS
+  const wallet = wallets.find((w) => w.id === walletId) || null
+  const setWallet = useCallback((id: string | null) => {
+    if (id) localStorage.setItem('mc_wallet', id)
+    else localStorage.removeItem('mc_wallet')
+    setWalletId(id)
+  }, [])
+  const saveWallets = useCallback(
+    async (w: Wallet[]) => {
+      await db.upsert('settings', [{ wallets: w }])
+      setSettings((s) => ({ ...s, wallets: w }))
+    },
+    [],
+  )
+  const view = useMemo(() => {
+    if (!wallet) return null
+    const set = new Set(wallet.classes)
+    const inW = (t: string) => set.has(classOf(t, assets))
+    const h = holdings.filter((x) => set.has(x.cls))
+    const fh = set.has('Renda Fixa') ? fiHoldings : []
+    const tx = transactions.filter((x) => inW(x.ticker))
+    const dv = dividends.filter((d) => set.has(dividendClass(d, assets)))
+    const variable = h.reduce((s, x) => s + x.value, 0)
+    const active = fh.filter((f) => f.v.status === 'ativo')
+    const fixed = active.reduce((s, f) => s + f.v.gross, 0)
+    const invested = h.reduce((s, x) => s + x.cost, 0) + active.reduce((s, f) => s + Number(f.amount), 0)
+    const t = today()
+    const tickers = new Set(tx.map((x) => x.ticker.toUpperCase()))
+    const realized = positions.filter((p) => tickers.has(p.ticker)).reduce((s, p) => s + p.realized, 0)
+    return {
+      holdings: h,
+      fiHoldings: fh,
+      transactions: tx,
+      dividends: dv,
+      fixedIncome: set.has('Renda Fixa') ? fixedIncome : [],
+      summary: {
+        variable, fixed, cash: 0, total: variable + fixed, invested,
+        dividends: dv.filter((d) => d.date <= t).reduce((s, d) => s + Number(d.amount), 0),
+        realized,
+      },
+    }
+  }, [wallet, holdings, fiHoldings, transactions, dividends, fixedIncome, assets, positions])
 
   const value: Store = {
-    loading, error, transactions, dividends, fixedIncome, assets, settings, snapshots, indices, quotes, quoteErrors,
-    quotesLoading, holdings, fiHoldings, usdBrl, usdBrlSource, summary, reload, refreshQuotes,
+    loading, error, assets, settings, indices, quotes, quoteErrors, quotesLoading, usdBrl, usdBrlSource, reload, refreshQuotes,
+    transactions: view ? view.transactions : transactions,
+    dividends: view ? view.dividends : dividends,
+    fixedIncome: view ? view.fixedIncome : fixedIncome,
+    holdings: view ? view.holdings : holdings,
+    fiHoldings: view ? view.fiHoldings : fiHoldings,
+    summary: view ? view.summary : fullSummary,
+    // a evolução do patrimônio é registrada só para a carteira inteira
+    snapshots: view ? [] : snapshots,
+    all: { transactions, dividends, fixedIncome, summary: fullSummary, holdings, fiHoldings, snapshots },
+    wallets, wallet, setWallet, saveWallets,
   }
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

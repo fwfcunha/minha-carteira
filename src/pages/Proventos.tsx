@@ -2,14 +2,15 @@ import { AssetLogo } from '../AssetLogo'
 import { classOf } from '../lib/portfolio'
 import { useMemo, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { useStore } from '../lib/store'
+import { isManualDividend, useStore } from '../lib/store'
 import { db } from '../lib/db'
 import { fmtBRL, fmtDate, MONTHS, parseNum, today } from '../lib/format'
 import type { DividendType } from '../lib/types'
 import { Card, Empty, Field } from '../ui'
 
 const TYPES: DividendType[] = ['Dividendo', 'JCP', 'Rendimento', 'Amortização', 'Outro']
-const COLORS: Record<string, string> = { Dividendo: '#38bdf8', JCP: '#fbbf24', Rendimento: '#34d399', Amortização: '#a78bfa', Outro: '#94a3b8' }
+const COLORS: Record<string, string> = { Dividendo: '#38bdf8', JCP: '#fbbf24', Rendimento: '#34d399', Amortização: '#a78bfa', Outro: '#94a3b8', Manuais: '#c084fc' }
+const SERIES = [...TYPES, 'Manuais']
 
 export default function Proventos() {
   const { dividends, reload, holdings, assets } = useStore()
@@ -20,8 +21,8 @@ export default function Proventos() {
 
   const inYear = dividends.filter((d) => d.date.startsWith(year))
   const monthly = useMemo(() => {
-    const rows = MONTHS.map((m) => ({ m, ...Object.fromEntries(TYPES.map((t) => [t, 0])) })) as any[]
-    for (const d of inYear) rows[Number(d.date.slice(5, 7)) - 1][d.type] += Number(d.amount)
+    const rows = MONTHS.map((m) => ({ m, ...Object.fromEntries(SERIES.map((t) => [t, 0])) })) as any[]
+    for (const d of inYear) rows[Number(d.date.slice(5, 7)) - 1][isManualDividend(d) ? 'Manuais' : d.type] += Number(d.amount)
     return rows
   }, [inYear])
   const yearly = useMemo(() => {
@@ -31,19 +32,27 @@ export default function Proventos() {
   }, [dividends])
   const byTicker = useMemo(() => {
     const m = new Map<string, number>()
-    for (const d of inYear) m.set(d.ticker, (m.get(d.ticker) || 0) + Number(d.amount))
+    for (const d of inYear) if (!isManualDividend(d)) m.set(d.ticker, (m.get(d.ticker) || 0) + Number(d.amount))
     return [...m.entries()].sort((a, b) => b[1] - a[1])
   }, [inYear])
   const totalYear = inYear.reduce((s, d) => s + Number(d.amount), 0)
   const td = today()
   const future = dividends.filter((d) => d.date > td)
   const futureTotal = future.reduce((s, d) => s + Number(d.amount), 0)
-  const list = dividends.filter((d) => !q || d.ticker.includes(q.toUpperCase())).sort((a, b) => b.date.localeCompare(a.date))
+  const list = dividends.filter((d) => !isManualDividend(d) && (!q || d.ticker.includes(q.toUpperCase()))).sort((a, b) => b.date.localeCompare(a.date))
+  const [mq, setMq] = useState('')
+  const manual = dividends
+    .filter((d) => isManualDividend(d) && (!mq || d.ticker.toUpperCase().includes(mq.toUpperCase())))
+    .sort((a, b) => b.date.localeCompare(a.date))
+  const manualYear = inYear.filter(isManualDividend).reduce((s, d) => s + Number(d.amount), 0)
 
   async function add() {
     const amount = parseNum(f.amount)
     if (!f.ticker || amount <= 0) return
-    await db.insert('dividends', [{ ...f, ticker: f.ticker.trim().toUpperCase(), amount, source: 'manual' }])
+    // ativo da carteira em maiúsculas; descrição livre (ex.: "CDB Banco X") como foi digitada
+    const t = f.ticker.trim()
+    const ticker = /^[A-Za-z0-9.-]{3,12}$/.test(t) ? t.toUpperCase() : t
+    await db.insert('dividends', [{ ...f, ticker, amount, source: 'manual' }])
     setF({ ...f, ticker: '', amount: '' })
     await reload()
   }
@@ -76,7 +85,7 @@ export default function Proventos() {
               <YAxis fontSize={12} width={60} tickFormatter={(v) => `R$${Math.round(v)}`} />
               <Tooltip formatter={(v: any) => fmtBRL(Number(v))} />
               <Legend />
-              {TYPES.map((t) => <Bar key={t} dataKey={t} stackId="a" fill={COLORS[t]} />)}
+              {SERIES.map((t) => <Bar key={t} dataKey={t} stackId="a" fill={COLORS[t]} />)}
             </BarChart>
           </ResponsiveContainer>
         </Card>
@@ -107,14 +116,21 @@ export default function Proventos() {
                     </tr>
                   )
                 })}
+                {manualYear > 0 && (
+                  <tr>
+                    <td><b>Proventos manuais</b> <span className="small muted">(ver abaixo)</span></td>
+                    <td className="num">{fmtBRL(manualYear)}</td>
+                    <td></td>
+                  </tr>
+                )}
               </tbody>
             </table>
           )}
         </Card>
-        <Card title="Lançar provento manualmente">
+        <Card title="Lançar provento manual">
           <div className="form grid-form">
             <Field label="Data de pagamento"><input type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></Field>
-            <Field label="Ativo"><input value={f.ticker} onChange={(e) => setF({ ...f, ticker: e.target.value })} /></Field>
+            <Field label="Ativo ou descrição"><input value={f.ticker} placeholder="Ex.: CDB Banco X" onChange={(e) => setF({ ...f, ticker: e.target.value })} /></Field>
             <Field label="Tipo">
               <select value={f.type} onChange={(e) => setF({ ...f, type: e.target.value as DividendType })}>
                 {TYPES.map((t) => <option key={t}>{t}</option>)}
@@ -122,9 +138,38 @@ export default function Proventos() {
             </Field>
             <Field label="Valor líquido (R$)"><input value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} inputMode="decimal" /></Field>
           </div>
+          <p className="small muted">Use para juros de CDB/LCI/LCA, cupons do Tesouro ou qualquer rendimento que não venha da importação. Ele aparece na área de proventos manuais.</p>
           <div className="row end"><button className="primary" onClick={add}>Adicionar</button></div>
         </Card>
       </div>
+      <Card
+        title={`Proventos manuais (${manual.length})`}
+        actions={<input placeholder="Buscar" value={mq} onChange={(e) => setMq(e.target.value)} style={{ width: 120 }} />}
+      >
+        <p className="small muted" style={{ marginTop: 0 }}>
+          Lançados à mão aqui ou no Status Invest: juros de renda fixa, cupons do Tesouro e outros. Entram no gráfico por mês (cor roxa) e no total,
+          mas ficam fora do histórico por ativo.
+        </p>
+        {!manual.length ? <Empty>Nenhum provento manual.</Empty> : (
+          <div className="scroll">
+            <table>
+              <thead><tr><th>Pagamento</th><th>Descrição</th><th>Tipo</th><th className="num">Valor</th><th>Corretora/banco</th><th></th></tr></thead>
+              <tbody>
+                {manual.slice(0, 500).map((d) => (
+                  <tr key={d.id}>
+                    <td>{fmtDate(d.date)}{d.date > td && <span className="tag future" style={{ marginLeft: 6 }}>a receber</span>}</td>
+                    <td><b>{d.ticker}</b></td>
+                    <td><span className="tag manual-tag">{d.type}</span></td>
+                    <td className="num">{fmtBRL(Number(d.amount))}</td>
+                    <td className="small">{d.broker}</td>
+                    <td><button className="ghost" onClick={() => del(d.id)}>🗑</button></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
       <Card title={`Histórico (${list.length})`} actions={<input placeholder="Ativo" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 100 }} />}>
         {!list.length ? <Empty>Nenhum provento. Importe do Status Invest ou o extrato de Movimentação da B3.</Empty> : (
           <div className="scroll">

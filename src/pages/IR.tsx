@@ -15,7 +15,8 @@ const GRUPO: Record<string, string> = {
 }
 
 export default function IR() {
-  const { transactions, assets, dividends, fixedIncome, indices } = useStore()
+  const { all, assets, indices } = useStore()
+  const { transactions, dividends, fixedIncome } = all
   const amortizations = useMemo(() => amortizationsOf(dividends), [dividends])
   const months = useMemo(() => computeIR(transactions, assets, amortizations), [transactions, assets, amortizations])
   const years = useMemo(() => {

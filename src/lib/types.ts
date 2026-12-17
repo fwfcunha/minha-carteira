@@ -79,7 +79,24 @@ export interface Settings {
   /** saldo em caixa (dinheiro parado na corretora) */
   cash?: number | null
   cash_date?: string | null
+  /** subcarteiras: cada uma reúne uma ou mais categorias */
+  wallets?: Wallet[] | null
 }
+
+export interface Wallet {
+  id: string
+  name: string
+  /** categorias (AssetClass ou 'Renda Fixa') */
+  classes: string[]
+}
+
+/** Subcarteiras iniciais, separadas por tipo de investimento */
+export const DEFAULT_WALLETS: Wallet[] = [
+  { id: 'acoes-br', name: 'Ações BR', classes: ['Ação', 'ETF', 'BDR'] },
+  { id: 'fii', name: 'FII', classes: ['FII', 'Fiagro'] },
+  { id: 'internacional', name: 'Internacional', classes: ['Stock', 'REIT', 'ETF Exterior', 'Cripto'] },
+  { id: 'renda-fixa', name: 'Renda Fixa', classes: ['Renda Fixa', 'Tesouro', 'Fundo', 'Outro'] },
+]
 
 export interface Snapshot {
   date: string

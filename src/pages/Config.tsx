@@ -6,7 +6,8 @@ import { Card, Field } from '../ui'
 const TABLES: Table[] = ['transactions', 'dividends', 'fixed_income', 'assets', 'settings', 'snapshots']
 
 export default function Config() {
-  const { settings, reload, transactions, dividends, fixedIncome, assets, snapshots, indices } = useStore()
+  const { settings, reload, all, assets, indices } = useStore()
+  const { transactions, dividends, fixedIncome, snapshots } = all
   const [token, setToken] = useState(settings.brapi_token || '')
   const [msg, setMsg] = useState<string | null>(null)
 
@@ -26,7 +27,7 @@ export default function Config() {
       dividends: strip(dividends),
       fixed_income: strip(fixedIncome),
       assets: strip([...assets.values()]),
-      settings: [{ targets: settings.targets || {}, cash: settings.cash ?? null, cash_date: settings.cash_date ?? null }],
+      settings: [{ targets: settings.targets || {}, cash: settings.cash ?? null, cash_date: settings.cash_date ?? null, wallets: settings.wallets ?? null }],
       snapshots: strip(snapshots),
     }
     const a = document.createElement('a')
