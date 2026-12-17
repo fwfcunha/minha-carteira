@@ -45,7 +45,7 @@ export interface Sale {
   profit: number // valor - taxas - custo
 }
 
-const ORDER: Record<string, number> = { buy: 0, bonus: 1, split: 2, inplit: 3, sell: 4 }
+const ORDER: Record<string, number> = { buy: 0, conv_in: 0, bonus: 1, split: 2, inplit: 3, conv_out: 4, sell: 4 }
 
 export function sortTx(txs: Transaction[]) {
   return [...txs].sort((a, b) => a.date.localeCompare(b.date) || ORDER[a.type] - ORDER[b.type])
@@ -68,6 +68,7 @@ export function computePositions(txs: Transaction[], until?: string) {
     const fees = Number(tx.fees) || 0
     switch (tx.type) {
       case 'buy':
+      case 'conv_in':
         if (p.qty <= 1e-9) p.firstDate = tx.date
         p.qty += q
         p.cost += q * price + fees
@@ -86,6 +87,17 @@ export function computePositions(txs: Transaction[], until?: string) {
           p.cost = 0
         }
         sales.push({ date: tx.date, ticker: t, qty: q, value, costBasis: basis, profit })
+        break
+      }
+      case 'conv_out': {
+        // conversão/incorporação: o ativo sai pelo custo, sem lucro ou prejuízo
+        const avg = p.qty > 0 ? p.cost / p.qty : 0
+        p.cost -= avg * Math.min(q, Math.max(p.qty, 0))
+        p.qty -= q
+        if (p.qty <= 1e-9) {
+          p.qty = 0
+          p.cost = 0
+        }
         break
       }
       case 'split':
@@ -110,7 +122,12 @@ export const TX_LABEL: Record<string, string> = {
   split: 'Desdobramento',
   inplit: 'Grupamento',
   bonus: 'Bonificação',
+  conv_in: 'Conversão (entrada)',
+  conv_out: 'Conversão (saída)',
 }
+
+/** Classes que entram na apuração mensal de IR (Tesouro e fundos têm IR retido na fonte; exterior tem apuração anual) */
+const IR_CLASSES = new Set(['Ação', 'FII', 'Fiagro', 'ETF', 'BDR', 'Outro'])
 
 // ---------------- Imposto de Renda (renda variável, operações comuns) ----------------
 export interface IrMonth {
@@ -133,6 +150,7 @@ export function computeIR(txs: Transaction[], assets: Map<string, AssetInfo>): I
   const { sales } = computePositions(txs)
   const byMonth = new Map<string, IrMonth>()
   for (const s of sales) {
+    if (!IR_CLASSES.has(classOf(s.ticker, assets))) continue
     const m = s.date.slice(0, 7)
     let r = byMonth.get(m)
     if (!r) {
@@ -144,7 +162,7 @@ export function computeIR(txs: Transaction[], assets: Map<string, AssetInfo>): I
       r.salesAcoes += s.value
       r.profitAcoes += s.profit
     } else if (c === 'FII' || c === 'Fiagro') r.profitFii += s.profit
-    else if (c !== 'Cripto') r.profitOutros += s.profit
+    else r.profitOutros += s.profit
   }
   const months = [...byMonth.values()].sort((a, b) => a.month.localeCompare(b.month))
   let lossC = 0

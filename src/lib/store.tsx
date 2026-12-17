@@ -1,16 +1,19 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { db } from './db'
-import type { AssetClass, AssetInfo, Dividend, FixedIncome, Quote, Settings, Snapshot, Transaction } from './types'
+import { NO_QUOTE_CLASSES, USD_CLASSES, type AssetClass, type AssetInfo, type Dividend, type FixedIncome, type Quote, type Settings, type Snapshot, type Transaction } from './types'
 import { classOf, computePositions, type Position } from './portfolio'
 import { EMPTY_INDICES, loadIndices, valueFixedIncome, type FiValue, type Indices } from './fixedIncome'
-import { cachedQuotes, fetchQuotes } from './quotes'
+import { cachedQuotes, fetchQuotes, fetchUsdBrl } from './quotes'
 import { today } from './format'
 
+/** Posição com valores de mercado. avg e price ficam na moeda do ativo; cost, value e gain em reais. */
 export interface Holding extends Position {
   cls: AssetClass
+  currency: 'BRL' | 'USD'
   name?: string | null
   price: number | null
-  priceSource: 'cotação' | 'manual' | 'custo'
+  priceSource: 'cotação' | 'manual' | 'importado' | 'custo'
+  priceDate?: string | null
   changePct?: number
   value: number
   gain: number
@@ -38,6 +41,8 @@ interface Store {
   quotesLoading: boolean
   holdings: Holding[]
   fiHoldings: FiHolding[]
+  usdBrl: number
+  usdBrlSource: 'cotação' | 'importado' | 'padrão'
   summary: { variable: number; fixed: number; total: number; invested: number; dividends: number; realized: number }
   reload: () => Promise<void>
   refreshQuotes: (force?: boolean) => Promise<void>
@@ -101,39 +106,55 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return m
   }, [dividends])
 
+  const fxQuote = quotes.USDBRL
+  const usdBrl = fxQuote?.price || Number(settings.usd_brl) || 5.5
+  const usdBrlSource: Store['usdBrlSource'] = fxQuote?.price ? 'cotação' : Number(settings.usd_brl) ? 'importado' : 'padrão'
+
   const holdings = useMemo<Holding[]>(() => {
     return positions
       .filter((p) => p.qty > 1e-9)
       .map((p) => {
         const a = assets.get(p.ticker)
-        const q = quotes[p.ticker]
+        const c = classOf(p.ticker, assets)
+        const usd = USD_CLASSES.has(c)
+        const fx = usd ? usdBrl : 1
+        const q = NO_QUOTE_CLASSES.has(c) ? undefined : quotes[p.ticker]
         let price: number | null = null
         let priceSource: Holding['priceSource'] = 'custo'
+        let priceDate: string | null = null
         if (a?.manual_price != null && Number(a.manual_price) > 0) {
           price = Number(a.manual_price)
           priceSource = 'manual'
         } else if (q) {
           price = q.price
           priceSource = 'cotação'
+        } else if (a?.last_price != null && Number(a.last_price) > 0) {
+          price = Number(a.last_price)
+          priceSource = 'importado'
+          priceDate = a.last_price_date || null
         }
-        const value = p.qty * (price ?? p.avg)
-        const gain = value - p.cost
+        const cost = p.cost * fx
+        const value = p.qty * (price ?? p.avg) * fx
+        const gain = value - cost
         return {
           ...p,
-          cls: classOf(p.ticker, assets),
+          cost,
+          cls: c,
+          currency: usd ? 'USD' : 'BRL',
           name: a?.name || q?.name,
           price,
           priceSource,
+          priceDate,
           changePct: q?.changePct,
           value,
           gain,
-          gainPct: p.cost > 0 ? (gain / p.cost) * 100 : 0,
+          gainPct: cost > 0 ? (gain / cost) * 100 : 0,
           dividends: divByTicker.get(p.ticker) || 0,
           target: a?.target_pct,
-        }
+        } as Holding
       })
       .sort((a, b) => b.value - a.value)
-  }, [positions, assets, quotes, divByTicker])
+  }, [positions, assets, quotes, divByTicker, usdBrl])
 
   const fiHoldings = useMemo<FiHolding[]>(() => {
     const d = today()
@@ -143,9 +164,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const summary = useMemo(() => {
     const variable = holdings.reduce((s, h) => s + h.value, 0)
     const active = fiHoldings.filter((f) => f.v.status === 'ativo')
-    const fixed = active.reduce((s, f) => s + f.v.net, 0)
+    const fixed = active.reduce((s, f) => s + f.v.gross, 0)
     const invested = holdings.reduce((s, h) => s + h.cost, 0) + active.reduce((s, f) => s + Number(f.amount), 0)
-    const divs = dividends.reduce((s, d) => s + Number(d.amount), 0)
+    const t = today()
+    const divs = dividends.filter((d) => d.date <= t).reduce((s, d) => s + Number(d.amount), 0)
     return { variable, fixed, total: variable + fixed, invested, dividends: divs, realized: realizedTotal }
   }, [holdings, fiHoldings, dividends, realizedTotal])
 
@@ -153,11 +175,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     async (force = false) => {
       const items = positions
         .filter((p) => p.qty > 1e-9 && !(Number(assets.get(p.ticker)?.manual_price) > 0))
+        .filter((p) => !NO_QUOTE_CLASSES.has(classOf(p.ticker, assets)))
         .map((p) => ({ ticker: p.ticker, crypto: classOf(p.ticker, assets) === 'Cripto' }))
       if (!items.length) return
       setQuotesLoading(true)
+      if (positions.some((p) => p.qty > 1e-9 && USD_CLASSES.has(classOf(p.ticker, assets)))) {
+        const fx = await fetchUsdBrl(settings.brapi_token)
+        if (fx) setQuotes((prev) => ({ ...prev, USDBRL: fx }))
+      }
       const { quotes, errors } = await fetchQuotes(items, settings.brapi_token, force, setQuotes)
-      setQuotes(quotes)
+      setQuotes((prev) => ({ ...prev, ...quotes }))
       setQuoteErrors(errors)
       setQuotesLoading(false)
     },
@@ -180,7 +207,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const value: Store = {
     loading, error, transactions, dividends, fixedIncome, assets, settings, snapshots, indices, quotes, quoteErrors,
-    quotesLoading, holdings, fiHoldings, summary, reload, refreshQuotes,
+    quotesLoading, holdings, fiHoldings, usdBrl, usdBrlSource, summary, reload, refreshQuotes,
   }
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

@@ -3,6 +3,10 @@ const num = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 8 })
 const pct = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
 export const fmtBRL = (v: number | null | undefined) => (v == null || !isFinite(v) ? '—' : brl.format(v))
+const usd = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'USD' })
+export const fmtMoney = (v: number | null | undefined, cur: 'BRL' | 'USD' = 'BRL') =>
+  v == null || !isFinite(v) ? '—' : cur === 'USD' ? usd.format(v) : brl.format(v)
+export const fmtK = (v: number) => (Math.abs(v) >= 1e6 ? `${(v / 1e6).toFixed(1).replace('.', ',')} mi` : `${Math.round(v / 1000)} mil`)
 export const fmtNum = (v: number | null | undefined) => (v == null || !isFinite(v) ? '—' : num.format(v))
 export const fmtPct = (v: number | null | undefined) => (v == null || !isFinite(v) ? '—' : pct.format(v) + '%')
 export const fmtDate = (d: string | null | undefined) => {

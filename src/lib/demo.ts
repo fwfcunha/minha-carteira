@@ -17,7 +17,8 @@ export function seedDemo() {
   const dv: any[] = []
   let k = 0
   for (let m = 0; m < 24; m++) {
-    const d = new Date(2025, m - 12, 15).toISOString().slice(0, 10)
+    const now = new Date()
+    const d = new Date(now.getFullYear(), now.getMonth() - 23 + m, 15).toISOString().slice(0, 10)
     dv.push({ id: 'd' + k++, date: d, ticker: 'MXRF11', type: 'Rendimento', amount: 150 })
     dv.push({ id: 'd' + k++, date: d, ticker: 'HGLG11', type: 'Rendimento', amount: 44 })
     if (m % 3 === 0) dv.push({ id: 'd' + k++, date: d, ticker: 'PETR4', type: 'Dividendo', amount: 180 + m * 3 })

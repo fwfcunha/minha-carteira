@@ -7,7 +7,7 @@ import type { DividendType } from '../lib/types'
 import { Card, Empty, Field } from '../ui'
 
 const TYPES: DividendType[] = ['Dividendo', 'JCP', 'Rendimento', 'Amortização', 'Outro']
-const COLORS: Record<string, string> = { Dividendo: '#2563eb', JCP: '#f59e0b', Rendimento: '#16a34a', Amortização: '#9333ea', Outro: '#64748b' }
+const COLORS: Record<string, string> = { Dividendo: '#38bdf8', JCP: '#fbbf24', Rendimento: '#34d399', Amortização: '#a78bfa', Outro: '#94a3b8' }
 
 export default function Proventos() {
   const { dividends, reload, holdings } = useStore()
@@ -33,6 +33,9 @@ export default function Proventos() {
     return [...m.entries()].sort((a, b) => b[1] - a[1])
   }, [inYear])
   const totalYear = inYear.reduce((s, d) => s + Number(d.amount), 0)
+  const td = today()
+  const future = dividends.filter((d) => d.date > td)
+  const futureTotal = future.reduce((s, d) => s + Number(d.amount), 0)
   const list = dividends.filter((d) => !q || d.ticker.includes(q.toUpperCase())).sort((a, b) => b.date.localeCompare(a.date))
 
   async function add() {
@@ -59,7 +62,8 @@ export default function Proventos() {
       <div className="stats">
         <div className="stat"><span className="stat-l">Total em {year}</span><strong className="stat-v">{fmtBRL(totalYear)}</strong></div>
         <div className="stat"><span className="stat-l">Média mensal</span><strong className="stat-v">{fmtBRL(totalYear / 12)}</strong></div>
-        <div className="stat"><span className="stat-l">Total histórico</span><strong className="stat-v">{fmtBRL(dividends.reduce((s, d) => s + Number(d.amount), 0))}</strong></div>
+        <div className="stat"><span className="stat-l">Total histórico</span><strong className="stat-v">{fmtBRL(dividends.filter((d) => d.date <= td).reduce((s, d) => s + Number(d.amount), 0))}</strong></div>
+        {futureTotal > 0 && <div className="stat"><span className="stat-l">A receber</span><strong className="stat-v pos">{fmtBRL(futureTotal)}</strong><span className="stat-s">{future.length} pagamentos anunciados</span></div>}
       </div>
       <div className="grid2">
         <Card title={`Por mês em ${year}`}>
@@ -120,14 +124,14 @@ export default function Proventos() {
         </Card>
       </div>
       <Card title={`Histórico (${list.length})`} actions={<input placeholder="Ativo" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 100 }} />}>
-        {!list.length ? <Empty>Nenhum provento. Importe o extrato de Movimentação da B3.</Empty> : (
+        {!list.length ? <Empty>Nenhum provento. Importe do Status Invest ou o extrato de Movimentação da B3.</Empty> : (
           <div className="scroll">
             <table>
               <thead><tr><th>Data</th><th>Ativo</th><th>Tipo</th><th className="num">Valor</th><th>Corretora</th><th></th></tr></thead>
               <tbody>
                 {list.slice(0, 500).map((d) => (
                   <tr key={d.id}>
-                    <td>{fmtDate(d.date)}</td>
+                    <td>{fmtDate(d.date)}{d.date > td && <span className="tag future" style={{ marginLeft: 6 }}>a receber</span>}</td>
                     <td><b>{d.ticker}</b></td>
                     <td><span className="tag" style={{ background: COLORS[d.type] + '22', color: COLORS[d.type] }}>{d.type}</span></td>
                     <td className="num">{fmtBRL(Number(d.amount))}</td>

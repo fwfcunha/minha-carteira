@@ -2,6 +2,14 @@
 
 Site pessoal para acompanhar a carteira de investimentos, no lugar de uma assinatura paga. Roda no GitHub Pages, com login e banco de dados no Supabase (plano gratuito).
 
+## Importar do Status Invest
+
+Em **Importar → Importar do Status Invest**, arraste o botão "Enviar para Minha Carteira" para a barra de favoritos. Abra o Status Invest logado e clique no favorito: o script lê suas transações, proventos, renda fixa e patrimônio (com o seu login, no seu navegador) e envia para este site, que mostra um resumo antes de gravar. Pode repetir quando quiser: nada é duplicado.
+
+## Modo local
+
+Sem as secrets do Supabase, o site funciona em modo local: sem login, com os dados guardados só no navegador em que você usa. Para ter login e acessar de qualquer aparelho, configure o Supabase (abaixo) e restaure um backup feito em Configurações.
+
 ## O que tem
 
 | Área | Funcionalidades |

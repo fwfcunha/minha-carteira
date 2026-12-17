@@ -29,6 +29,28 @@ async function fetchOne(ticker: string, token: string | null | undefined, crypto
   }
 }
 
+/** Cotação do dólar (USD→BRL) pela brapi; guardada no cache com a chave USDBRL */
+export async function fetchUsdBrl(token: string | null | undefined): Promise<Quote | null> {
+  const cache = cachedQuotes()
+  const c = cache.USDBRL
+  if (c && Date.now() - c.time < TTL) return c
+  try {
+    const tk = token ? `&token=${encodeURIComponent(token)}` : ''
+    const r = await fetch(`https://brapi.dev/api/v2/currency?currency=USD-BRL${tk}`)
+    if (!r.ok) return c || null
+    const j = await r.json()
+    const v = j?.currency?.[0]
+    const price = Number(v?.bidPrice ?? v?.regularMarketPrice)
+    if (!(price > 0)) return c || null
+    const q: Quote = { price, changePct: Number(v?.percentageChange) || undefined, name: 'Dólar', time: Date.now() }
+    cache.USDBRL = q
+    localStorage.setItem(KEY, JSON.stringify(cache))
+    return q
+  } catch {
+    return c || null
+  }
+}
+
 /** Busca cotações na brapi.dev, uma por vez (limite do plano gratuito), com cache local de 20 min */
 export async function fetchQuotes(
   items: { ticker: string; crypto: boolean }[],

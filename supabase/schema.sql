@@ -6,7 +6,7 @@ create table if not exists public.transactions (
   user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
   date date not null,
   ticker text not null,
-  type text not null check (type in ('buy','sell','split','inplit','bonus')),
+  type text not null check (type in ('buy','sell','split','inplit','bonus','conv_in','conv_out')),
   quantity numeric not null,
   price numeric not null default 0,
   fees numeric not null default 0,
@@ -45,11 +45,14 @@ create table if not exists public.fixed_income (
   indexer text not null default 'CDI' check (indexer in ('PRE','CDI','CDI_SPREAD','IPCA','SELIC')),
   rate numeric not null default 100,
   tax_exempt boolean not null default false,
+  source text default 'manual',
+  import_key text,
   current_value_override numeric,
   redeemed_at date,
   redeemed_amount numeric,
   notes text,
-  created_at timestamptz default now()
+  created_at timestamptz default now(),
+  unique (user_id, import_key)
 );
 
 create table if not exists public.assets (
@@ -59,13 +62,16 @@ create table if not exists public.assets (
   name text,
   target_pct numeric,
   manual_price numeric,
+  last_price numeric,
+  last_price_date date,
   primary key (user_id, ticker)
 );
 
 create table if not exists public.settings (
   user_id uuid primary key default auth.uid() references auth.users(id) on delete cascade,
   brapi_token text,
-  targets jsonb default '{}'::jsonb
+  targets jsonb default '{}'::jsonb,
+  usd_brl numeric
 );
 
 create table if not exists public.snapshots (
@@ -75,6 +81,19 @@ create table if not exists public.snapshots (
   invested numeric not null,
   primary key (user_id, date)
 );
+
+-- Atualização de bancos criados com a versão anterior (pode rodar de novo sem problema)
+alter table public.transactions drop constraint if exists transactions_type_check;
+alter table public.transactions add constraint transactions_type_check
+  check (type in ('buy','sell','split','inplit','bonus','conv_in','conv_out'));
+alter table public.fixed_income add column if not exists source text default 'manual';
+alter table public.fixed_income add column if not exists import_key text;
+do $$ begin
+  alter table public.fixed_income add constraint fixed_income_user_id_import_key_key unique (user_id, import_key);
+exception when duplicate_table or duplicate_object then null; end $$;
+alter table public.assets add column if not exists last_price numeric;
+alter table public.assets add column if not exists last_price_date date;
+alter table public.settings add column if not exists usd_brl numeric;
 
 do $$
 declare t text;

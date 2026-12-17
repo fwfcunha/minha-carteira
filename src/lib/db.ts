@@ -6,9 +6,9 @@ const url = import.meta.env.VITE_SUPABASE_URL as string | undefined
 const key = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
 
 export const supabase: SupabaseClient | null = url && key ? createClient(url, key) : null
-/** Modo local (sem login, dados no navegador) só é permitido em desenvolvimento sem Supabase configurado */
 export const DEMO_MODE = !supabase && import.meta.env.VITE_DEMO === '1'
-export const LOCAL_MODE = !supabase && (import.meta.env.DEV || DEMO_MODE)
+/** Sem Supabase o site funciona em modo local: sem login, dados guardados só neste navegador */
+export const LOCAL_MODE = !supabase
 
 const CONFLICT: Partial<Record<Table, string>> = {
   assets: 'user_id,ticker',
@@ -16,6 +16,7 @@ const CONFLICT: Partial<Record<Table, string>> = {
   snapshots: 'user_id,date',
   transactions: 'user_id,import_key',
   dividends: 'user_id,import_key',
+  fixed_income: 'user_id,import_key',
 }
 const LOCAL_KEYS: Partial<Record<Table, string[]>> = {
   assets: ['ticker'],
@@ -23,6 +24,7 @@ const LOCAL_KEYS: Partial<Record<Table, string[]>> = {
   snapshots: ['date'],
   transactions: ['import_key'],
   dividends: ['import_key'],
+  fixed_income: ['import_key'],
 }
 
 const mem: Record<string, string> = {}

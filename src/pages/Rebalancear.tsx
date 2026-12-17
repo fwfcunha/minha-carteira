@@ -29,7 +29,7 @@ export default function Rebalancear() {
   const classValues = useMemo(() => {
     const m = new Map<string, number>()
     for (const h of holdings) m.set(h.cls, (m.get(h.cls) || 0) + h.value)
-    m.set('Renda Fixa', fiHoldings.filter((f) => f.v.status === 'ativo').reduce((s, f) => s + f.v.net, 0))
+    m.set('Renda Fixa', fiHoldings.filter((f) => f.v.status === 'ativo').reduce((s, f) => s + f.v.gross, 0))
     return m
   }, [holdings, fiHoldings])
   const total = [...classValues.values()].reduce((a, b) => a + b, 0)

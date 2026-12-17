@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react'
 import { useStore } from '../lib/store'
 import { db } from '../lib/db'
-import { fmtBRL, fmtDate, fmtNum, parseNum, today } from '../lib/format'
-import { TX_LABEL } from '../lib/portfolio'
+import { fmtBRL, fmtDate, fmtMoney, fmtNum, parseNum, today } from '../lib/format'
+import { classOf, TX_LABEL } from '../lib/portfolio'
+import { USD_CLASSES } from '../lib/types'
 import type { Transaction, TxType } from '../lib/types'
 import { Card, Empty, Field, Modal } from '../ui'
 
@@ -78,7 +79,7 @@ export function TxForm({ initial, onDone }: { initial?: Transaction; onDone: () 
 }
 
 export default function Lancamentos() {
-  const { transactions, reload } = useStore()
+  const { transactions, reload, assets } = useStore()
   const [q, setQ] = useState('')
   const [type, setType] = useState('')
   const [year, setYear] = useState('')
@@ -108,9 +109,11 @@ export default function Lancamentos() {
     return n
   })
 
+  const cur = (ticker: string) => (USD_CLASSES.has(classOf(ticker, assets)) ? 'USD' : 'BRL')
+
   return (
     <>
-      <h1>Lançamentos</h1>
+      <h1>Transações</h1>
       <Card title="Novo lançamento (renda variável)">
         <TxForm onDone={() => {}} />
       </Card>
@@ -151,9 +154,9 @@ export default function Lancamentos() {
                     <td><b>{t.ticker}</b></td>
                     <td><span className={'tag ' + t.type}>{TX_LABEL[t.type]}</span></td>
                     <td className="num">{fmtNum(t.quantity)}</td>
-                    <td className="num">{t.type === 'split' || t.type === 'inplit' ? '—' : fmtBRL(t.price)}</td>
-                    <td className="num">{t.fees ? fmtBRL(t.fees) : '—'}</td>
-                    <td className="num">{t.type === 'split' || t.type === 'inplit' ? '—' : fmtBRL(t.quantity * t.price)}</td>
+                    <td className="num">{t.type === 'split' || t.type === 'inplit' ? '—' : fmtMoney(t.price, cur(t.ticker))}</td>
+                    <td className="num">{t.fees ? fmtMoney(t.fees, cur(t.ticker)) : '—'}</td>
+                    <td className="num">{t.type === 'split' || t.type === 'inplit' ? '—' : fmtMoney(t.quantity * t.price, cur(t.ticker))}</td>
                     <td className="small">{t.broker}</td>
                     <td className="small muted">{t.source === 'manual' || !t.source ? 'manual' : 'B3'}</td>
                     <td><button className="ghost" onClick={() => setEdit(t)}>✎</button></td>

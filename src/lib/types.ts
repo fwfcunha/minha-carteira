@@ -1,7 +1,14 @@
-export type TxType = 'buy' | 'sell' | 'split' | 'inplit' | 'bonus'
-export type AssetClass = 'Ação' | 'FII' | 'ETF' | 'BDR' | 'Fiagro' | 'Cripto' | 'Exterior' | 'Outro'
-export const ASSET_CLASSES: AssetClass[] = ['Ação', 'FII', 'ETF', 'BDR', 'Fiagro', 'Cripto', 'Exterior', 'Outro']
+export type TxType = 'buy' | 'sell' | 'split' | 'inplit' | 'bonus' | 'conv_in' | 'conv_out'
+export type AssetClass =
+  | 'Ação' | 'FII' | 'Fiagro' | 'ETF' | 'BDR' | 'Tesouro' | 'Fundo' | 'Stock' | 'REIT' | 'ETF Exterior' | 'Cripto' | 'Outro'
+export const ASSET_CLASSES: AssetClass[] = [
+  'Ação', 'FII', 'Fiagro', 'ETF', 'BDR', 'Tesouro', 'Fundo', 'Stock', 'REIT', 'ETF Exterior', 'Cripto', 'Outro',
+]
 export const ALL_CLASSES = [...ASSET_CLASSES, 'Renda Fixa'] as const
+/** Classes cotadas em dólar */
+export const USD_CLASSES = new Set<string>(['Stock', 'REIT', 'ETF Exterior'])
+/** Classes sem cotação automática (preço vem da importação ou é manual) */
+export const NO_QUOTE_CLASSES = new Set<string>(['Tesouro', 'Fundo', 'Outro'])
 
 export interface Transaction {
   id: string
@@ -42,6 +49,8 @@ export interface FixedIncome {
   indexer: Indexer
   rate: number
   tax_exempt: boolean
+  source?: string | null
+  import_key?: string | null
   current_value_override?: number | null
   redeemed_at?: string | null
   redeemed_amount?: number | null
@@ -54,11 +63,16 @@ export interface AssetInfo {
   name?: string | null
   target_pct?: number | null
   manual_price?: number | null
+  /** último preço conhecido (moeda do ativo), vindo da importação do Status Invest */
+  last_price?: number | null
+  last_price_date?: string | null
 }
 
 export interface Settings {
   brapi_token?: string | null
   targets?: Record<string, number> | null
+  /** cotação do dólar usada quando a brapi não responde */
+  usd_brl?: number | null
 }
 
 export interface Snapshot {

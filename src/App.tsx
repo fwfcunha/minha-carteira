@@ -5,8 +5,8 @@ import { DEMO_MODE, LOCAL_MODE, supabase } from './lib/db'
 import { seedDemo } from './lib/demo'
 import { StoreProvider, useStore } from './lib/store'
 import Login from './pages/Login'
-import Dashboard from './pages/Dashboard'
-import Carteira from './pages/Carteira'
+import Patrimonio from './pages/Patrimonio'
+import Composicao from './pages/Composicao'
 import Lancamentos from './pages/Lancamentos'
 import RendaFixa from './pages/RendaFixa'
 import Proventos from './pages/Proventos'
@@ -15,17 +15,27 @@ import IR from './pages/IR'
 import Rebalancear from './pages/Rebalancear'
 import Config from './pages/Config'
 
-const NAV = [
-  ['/', 'Início', '◧'],
-  ['/carteira', 'Carteira', '▤'],
-  ['/lancamentos', 'Lançamentos', '⇄'],
-  ['/renda-fixa', 'Renda fixa', '▥'],
-  ['/proventos', 'Proventos', '◉'],
-  ['/importar', 'Importar B3', '⤓'],
-  ['/ir', 'Imposto de renda', '§'],
-  ['/rebalancear', 'Rebalancear', '⚖'],
-  ['/config', 'Configurações', '⚙'],
-] as const
+const NAV: [string, [string, string, string][]][] = [
+  [
+    'Carteira',
+    [
+      ['/', 'Patrimônio', '◧'],
+      ['/composicao', 'Composição', '◔'],
+      ['/lancamentos', 'Transações', '⇄'],
+      ['/proventos', 'Proventos', '◉'],
+      ['/renda-fixa', 'Renda fixa', '▥'],
+      ['/rebalancear', 'Metas', '⚖'],
+    ],
+  ],
+  [
+    'Ferramentas',
+    [
+      ['/ir', 'Imposto de renda', '§'],
+      ['/importar', 'Importar', '⤓'],
+      ['/config', 'Configurações', '⚙'],
+    ],
+  ],
+]
 
 function Shell() {
   const { loading, error } = useStore()
@@ -33,16 +43,27 @@ function Shell() {
   return (
     <div className="app">
       <aside className={'side ' + (open ? 'open' : '')}>
-        <div className="brand">Minha Carteira</div>
+        <div className="brand">
+          <span className="brand-mark">◆</span> Minha Carteira
+        </div>
         <nav onClick={() => setOpen(false)}>
-          {NAV.map(([to, label, icon]) => (
-            <NavLink key={to} to={to} end={to === '/'}>
-              <span className="ico">{icon}</span>
-              {label}
-            </NavLink>
+          {NAV.map(([sec, items]) => (
+            <div key={sec} style={{ display: 'contents' }}>
+              <div className="nav-sec">{sec}</div>
+              {items.map(([to, label, icon]) => (
+                <NavLink key={to} to={to} end={to === '/'}>
+                  <span className="ico">{icon}</span>
+                  {label}
+                </NavLink>
+              ))}
+            </div>
           ))}
         </nav>
-        {LOCAL_MODE && <div className="badge warn">{DEMO_MODE ? 'Demonstração (dados fictícios)' : 'Modo local (dev)'}</div>}
+        {LOCAL_MODE && (
+          <div className="badge warn">
+            {DEMO_MODE ? 'Demonstração (dados fictícios)' : 'Modo local: dados guardados só neste navegador. Configure o Supabase para login e sincronização.'}
+          </div>
+        )}
       </aside>
       <main>
         <button className="menu-btn" onClick={() => setOpen(!open)}>☰</button>
@@ -51,8 +72,9 @@ function Shell() {
           <div className="empty">Carregando…</div>
         ) : (
           <Routes>
-            <Route path="/" element={<Dashboard />} />
-            <Route path="/carteira" element={<Carteira />} />
+            <Route path="/" element={<Patrimonio />} />
+            <Route path="/composicao" element={<Composicao />} />
+            <Route path="/carteira" element={<Navigate to="/" />} />
             <Route path="/lancamentos" element={<Lancamentos />} />
             <Route path="/renda-fixa" element={<RendaFixa />} />
             <Route path="/proventos" element={<Proventos />} />
@@ -84,18 +106,6 @@ export default function App() {
     return () => data.subscription.unsubscribe()
   }, [])
 
-  if (!supabase && !LOCAL_MODE)
-    return (
-      <div className="center">
-        <div className="card narrow">
-          <h2>Configuração pendente</h2>
-          <p>
-            Defina <code>VITE_SUPABASE_URL</code> e <code>VITE_SUPABASE_ANON_KEY</code> (secrets do repositório no GitHub) e
-            publique de novo. Veja o README.
-          </p>
-        </div>
-      </div>
-    )
   if (!ready) return <div className="center">Carregando…</div>
   if (supabase && !session) return <Login />
 

@@ -5,6 +5,7 @@ import { parseB3File, type ImportResult } from '../lib/b3import'
 import { fmtBRL, fmtDate, fmtNum } from '../lib/format'
 import { TX_LABEL } from '../lib/portfolio'
 import { Card } from '../ui'
+import ImportarSI from './ImportarSI'
 
 export default function Importar() {
   const { reload, transactions, dividends } = useStore()
@@ -58,8 +59,10 @@ export default function Importar() {
 
   return (
     <>
-      <h1>Importar da B3</h1>
-      <Card title="Como baixar os extratos">
+      <h1>Importar</h1>
+      <ImportarSI />
+      <h2 className="section-h">Extratos da B3</h2>
+      <Card title="Como baixar os extratos da B3">
         <ol className="steps">
           <li>Entre na <a href="https://www.investidor.b3.com.br" target="_blank" rel="noreferrer">Área do Investidor da B3</a> (gov.br ou CPF e senha).</li>
           <li>Vá em <b>Extratos → Negociação</b>, escolha o período (a B3 permite desde 2019) e clique em <b>Baixar → Excel</b>. Esse arquivo traz suas compras e vendas com preço.</li>

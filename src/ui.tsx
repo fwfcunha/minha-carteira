@@ -52,8 +52,35 @@ export function Empty({ children }: { children: ReactNode }) {
   return <div className="empty">{children}</div>
 }
 
-export const PALETTE = ['#2563eb', '#16a34a', '#f59e0b', '#9333ea', '#0891b2', '#e11d48', '#65a30d', '#64748b', '#ea580c']
+export const PALETTE = ['#38bdf8', '#34d399', '#fbbf24', '#a78bfa', '#f472b6', '#fb923c', '#a3e635', '#2dd4bf', '#f87171', '#94a3b8']
 export const CLASS_COLOR: Record<string, string> = {
-  Ação: '#2563eb', FII: '#16a34a', ETF: '#f59e0b', BDR: '#9333ea', Fiagro: '#65a30d', Cripto: '#ea580c',
-  Exterior: '#0891b2', Outro: '#64748b', 'Renda Fixa': '#e11d48',
+  Ação: '#38bdf8',
+  FII: '#34d399',
+  Fiagro: '#a3e635',
+  ETF: '#fbbf24',
+  BDR: '#a78bfa',
+  Tesouro: '#2dd4bf',
+  Fundo: '#fb923c',
+  Stock: '#818cf8',
+  REIT: '#f472b6',
+  'ETF Exterior': '#facc15',
+  Cripto: '#f97316',
+  Outro: '#94a3b8',
+  'Renda Fixa': '#f87171',
 }
+export const CLASS_LABEL: Record<string, string> = {
+  Ação: 'Ações',
+  FII: 'FIIs',
+  Fiagro: 'Fiagro',
+  ETF: 'ETFs',
+  BDR: 'BDRs',
+  Tesouro: 'Tesouro Direto',
+  Fundo: 'Fundos de investimento',
+  Stock: 'Stocks',
+  REIT: 'REITs',
+  'ETF Exterior': 'ETFs no exterior',
+  Cripto: 'Criptomoedas',
+  Outro: 'Outros',
+  'Renda Fixa': 'CDB / LCI / LCA',
+}
+export const classLabel = (c: string) => CLASS_LABEL[c] || c
