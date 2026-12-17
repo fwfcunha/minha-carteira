@@ -1,10 +1,10 @@
-# Minha Carteira
+# Tourinho 🐂 — carteira de investimentos
 
 Site pessoal para acompanhar a carteira de investimentos, no lugar de uma assinatura paga. Roda no GitHub Pages, com login e banco de dados no Supabase (plano gratuito).
 
 ## Importar do Status Invest
 
-Em **Importar → Importar do Status Invest**, arraste o botão "Enviar para Minha Carteira" para a barra de favoritos. Abra o Status Invest logado e clique no favorito: o script lê suas transações, proventos, renda fixa e patrimônio (com o seu login, no seu navegador) e envia para este site, que mostra um resumo antes de gravar. Pode repetir quando quiser: nada é duplicado.
+Em **Importar → Importar do Status Invest**, arraste o botão "Enviar para o Tourinho" para a barra de favoritos. Abra o Status Invest logado e clique no favorito: o script lê suas transações, proventos, renda fixa e patrimônio (com o seu login, no seu navegador) e envia para este site, que mostra um resumo antes de gravar. Pode repetir quando quiser: nada é duplicado.
 
 ## Modo local
 

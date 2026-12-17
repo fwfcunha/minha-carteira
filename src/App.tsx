@@ -5,6 +5,7 @@ import { DEMO_MODE, LOCAL_MODE, supabase } from './lib/db'
 import { seedDemo } from './lib/demo'
 import { StoreProvider, useStore } from './lib/store'
 import Login from './pages/Login'
+import { BullLogo } from './BullLogo'
 import Patrimonio from './pages/Patrimonio'
 import Composicao from './pages/Composicao'
 import Lancamentos from './pages/Lancamentos'
@@ -44,7 +45,7 @@ function Shell() {
     <div className="app">
       <aside className={'side ' + (open ? 'open' : '')}>
         <div className="brand">
-          <span className="brand-mark">◆</span> Minha Carteira
+          <BullLogo size={34} /> <span>Tourinho<small>carteira de investimentos</small></span>
         </div>
         <nav onClick={() => setOpen(false)}>
           {NAV.map(([sec, items]) => (

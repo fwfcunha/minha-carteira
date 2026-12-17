@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { supabase } from '../lib/db'
+import { BullLogo } from '../BullLogo'
 
 export default function Login() {
   const [email, setEmail] = useState('')
@@ -20,7 +21,7 @@ export default function Login() {
   return (
     <div className="center">
       <form className="card narrow login" onSubmit={submit}>
-        <h2>Minha Carteira</h2>
+        <div className="login-brand"><BullLogo size={64} /><h2>Tourinho</h2></div>
         <p className="muted">Acesso restrito.</p>
         <label className="field">
           <span>E-mail</span>

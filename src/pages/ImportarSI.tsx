@@ -102,7 +102,7 @@ export default function ImportarSI() {
         <li>
           Arraste este botão para a barra de favoritos do navegador:{' '}
           <a ref={linkRef} className="button primary" onClick={(e) => e.preventDefault()} title="Arraste para a barra de favoritos">
-            ⤓ Enviar para Minha Carteira
+            ⤓ Enviar para o Tourinho
           </a>
         </li>
         <li>
