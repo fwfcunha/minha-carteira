@@ -55,7 +55,7 @@ export default function Rebalancear() {
   return (
     <>
       <div className="page-h">
-        <h1>Rebalancear</h1>
+        <h1>Metas</h1>
         <div className="row gap">
           <label className="row gap">Aporte: <input value={aporte} onChange={(e) => setAporte(e.target.value)} inputMode="decimal" style={{ width: 120 }} /></label>
           <button className="primary" onClick={save}>{saved ? 'Salvo ✓' : 'Salvar metas'}</button>
