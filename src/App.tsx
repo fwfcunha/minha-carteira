@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { HashRouter, NavLink, Navigate, Route, Routes } from 'react-router-dom'
 import type { Session } from '@supabase/supabase-js'
-import { LOCAL_MODE, supabase } from './lib/db'
+import { DEMO_MODE, LOCAL_MODE, supabase } from './lib/db'
+import { seedDemo } from './lib/demo'
 import { StoreProvider, useStore } from './lib/store'
 import Login from './pages/Login'
 import Dashboard from './pages/Dashboard'
@@ -41,7 +42,7 @@ function Shell() {
             </NavLink>
           ))}
         </nav>
-        {LOCAL_MODE && <div className="badge warn">Modo local (dev)</div>}
+        {LOCAL_MODE && <div className="badge warn">{DEMO_MODE ? 'Demonstração (dados fictícios)' : 'Modo local (dev)'}</div>}
       </aside>
       <main>
         <button className="menu-btn" onClick={() => setOpen(!open)}>☰</button>
@@ -66,6 +67,8 @@ function Shell() {
     </div>
   )
 }
+
+if (DEMO_MODE) seedDemo()
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null)

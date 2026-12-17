@@ -7,7 +7,8 @@ const key = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
 
 export const supabase: SupabaseClient | null = url && key ? createClient(url, key) : null
 /** Modo local (sem login, dados no navegador) só é permitido em desenvolvimento sem Supabase configurado */
-export const LOCAL_MODE = !supabase && import.meta.env.DEV
+export const DEMO_MODE = !supabase && import.meta.env.VITE_DEMO === '1'
+export const LOCAL_MODE = !supabase && (import.meta.env.DEV || DEMO_MODE)
 
 const CONFLICT: Partial<Record<Table, string>> = {
   assets: 'user_id,ticker',
@@ -24,11 +25,15 @@ const LOCAL_KEYS: Partial<Record<Table, string[]>> = {
   dividends: ['import_key'],
 }
 
+const mem: Record<string, string> = {}
 function lsGet(t: Table): any[] {
-  return JSON.parse(localStorage.getItem('mc_' + t) || '[]')
+  let v: string | null = null
+  try { v = localStorage.getItem('mc_' + t) } catch { v = mem['mc_' + t] ?? null }
+  return JSON.parse(v || '[]')
 }
-function lsSet(t: Table, rows: any[]) {
-  localStorage.setItem('mc_' + t, JSON.stringify(rows))
+export function lsSet(t: Table, rows: any[]) {
+  const v = JSON.stringify(rows)
+  try { localStorage.setItem('mc_' + t, v) } catch { mem['mc_' + t] = v }
 }
 const uid = () => crypto.randomUUID()
 
