@@ -7,7 +7,7 @@ import { cls, fmtBRL, fmtDate, fmtPct, today } from '../lib/format'
 import { Card, CLASS_COLOR, classLabel, Empty } from '../ui'
 import { AssetLogo } from '../AssetLogo'
 
-type SortKey = 'total' | 'totalPct' | 'dividends' | 'unrealized' | 'realized' | 'day'
+type SortKey = 'total' | 'totalPct' | 'dividends' | 'applied' | 'value' | 'day'
 
 const POS = 'var(--pos)'
 const NEG = 'var(--neg)'
@@ -23,10 +23,14 @@ export default function Analise() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [holdings.length])
 
-  const rows = useMemo(
+  const { rows: allRows, manual, suspicious } = useMemo(
     () => analyze({ transactions, dividends, holdings, fiHoldings, assets, usdBrl, today: t }),
     [transactions, dividends, holdings, fiHoldings, assets, usdBrl, t],
   )
+  // ativos com proventos maiores que o aplicado ficam fora das somas até os dados serem conferidos
+  const rows = useMemo(() => allRows.filter((r) => !suspicious.includes(r)), [allRows, suspicious])
+  const manualTotal = manual.reduce((s, m) => s + m.amount, 0)
+  const suspiciousTotal = suspicious.reduce((s, r) => s + r.total, 0)
   const classes = useMemo(() => byClass(rows), [rows])
 
   const total = rows.reduce((s, r) => s + r.total, 0)
@@ -74,7 +78,7 @@ export default function Analise() {
         <div>
           <h1>Análise diária</h1>
           <div className="small muted">
-            {fmtDate(t)} · resultado de cada ativo = valorização + lucro nas vendas + proventos recebidos
+            {fmtDate(t)} · lucro de cada ativo = valor de hoje + vendas recebidas + proventos − tudo o que foi aplicado
           </div>
         </div>
         <button onClick={() => refreshQuotes(true)} disabled={quotesLoading}>
@@ -89,8 +93,8 @@ export default function Analise() {
             {wallet ? ` na subcarteira ${wallet.name}` : ''}
           </div>
           <div>
-            Resultado acumulado de <b className={cls(total)}>{fmtBRL(total)}</b>
-            {applied > 0 && <> ({fmtPct((total / applied) * 100)} sobre {fmtBRL(applied)} aplicados)</>}, dos quais <b>{fmtBRL(divTotal)}</b> vieram de proventos.
+            Lucro de <b className={cls(total)}>{fmtBRL(total)}</b>, já descontado tudo o que você aplicou ({fmtBRL(applied)}). Desse lucro,{' '}
+            <b>{fmtBRL(divTotal)}</b> vieram de proventos.
             {divTotal > 0 && total - divTotal < 0 && total >= 0 && <> Sem os proventos, a carteira estaria no prejuízo.</>}
           </div>
         </div>
@@ -110,14 +114,14 @@ export default function Analise() {
             </div>
           )}
           <div className="stat">
-            <span className="stat-l">Valorização + vendas</span>
+            <span className="stat-l">Lucro sem proventos</span>
             <strong className={'stat-v ' + cls(total - divTotal)}>{fmtBRL(total - divTotal)}</strong>
-            <span className="stat-s">sem os proventos</span>
+            <span className="stat-s">só preço e vendas</span>
           </div>
           <div className="stat">
             <span className="stat-l">Proventos recebidos</span>
             <strong className="stat-v pos">{fmtBRL(divTotal)}</strong>
-            <span className="stat-s">dividendos, JCP, rendimentos e juros</span>
+            <span className="stat-s">dividendos, JCP, rendimentos, juros e amortizações</span>
           </div>
           <div className="stat">
             <span className="stat-l">No lucro / no prejuízo</span>
@@ -128,6 +132,14 @@ export default function Analise() {
           </div>
         </div>
       </Card>
+
+      {suspicious.length > 0 && (
+        <div className="alert">
+          <b>Confira estes dados:</b> {suspicious.map((r) => `${r.ticker} (${fmtBRL(r.dividends)} de proventos para ${fmtBRL(r.applied)} aplicados)`).join(', ')}.
+          Proventos maiores que o valor aplicado costumam indicar quantidade errada nas transações ou proventos importados a mais. Por isso
+          {suspicious.length > 1 ? ' esses ativos ficaram' : ' esse ativo ficou'} fora do lucro ({fmtBRL(suspiciousTotal)}).
+        </div>
+      )}
 
       <div className="grid2">
         <Card title="Onde você mais ganha">
@@ -145,7 +157,7 @@ export default function Analise() {
               <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" horizontal={false} />
               <XAxis type="number" tickFormatter={(v) => fmtBRL(v).replace(',00', '')} />
               <YAxis type="category" dataKey="name" width={110} />
-              <Tooltip formatter={(v: any, n: any) => [fmtBRL(Number(v)), n === 'sem' ? 'Valorização + vendas' : 'Proventos']} />
+              <Tooltip formatter={(v: any, n: any) => [fmtBRL(Number(v)), n === 'sem' ? 'Lucro sem proventos' : 'Proventos']} />
               <Bar dataKey="sem" stackId="a" name="sem">
                 {chart.map((d, i) => (
                   <Cell key={i} fill={d.sem >= 0 ? '#38bdf8' : NEG} />
@@ -156,8 +168,8 @@ export default function Analise() {
           </ResponsiveContainer>
         </div>
         <div className="catlegend small">
-          <span><span className="dot" style={{ background: '#38bdf8' }} />Valorização + vendas (ganho)</span>
-          <span><span className="dot" style={{ background: NEG }} />Valorização + vendas (perda)</span>
+          <span><span className="dot" style={{ background: '#38bdf8' }} />Preço e vendas (ganho)</span>
+          <span><span className="dot" style={{ background: NEG }} />Preço e vendas (perda)</span>
           <span><span className="dot" style={{ background: '#fbbf24' }} />Proventos</span>
         </div>
       </Card>
@@ -167,7 +179,7 @@ export default function Analise() {
           <p className="small muted">Estes ativos estão abaixo do preço que você pagou, mas os proventos já cobriram a queda.</p>
           <table>
             <thead>
-              <tr><th>Ativo</th><th className="num">Valorização + vendas</th><th className="num">Proventos</th><th className="num">Resultado</th></tr>
+              <tr><th>Ativo</th><th className="num">Lucro sem proventos</th><th className="num">Proventos</th><th className="num">Lucro</th></tr>
             </thead>
             <tbody>
               {saved.map((r) => (
@@ -192,11 +204,32 @@ export default function Analise() {
         </Card>
       </div>
 
+      {manual.length > 0 && (
+        <Card title={`Lançamentos manuais fora do lucro (${fmtBRL(manualTotal)})`}>
+          <p className="small muted">
+            Proventos lançados à mão no Status Invest sem um ativo ou título cadastrado (aluguéis, empréstimos, vendas anotadas como provento, juros de
+            CDB). Como não há valor aplicado para descontar, eles não entram no lucro acima.
+          </p>
+          <div className="scroll">
+            <table>
+              <tbody>
+                {manual.map((m) => (
+                  <tr key={m.ticker}>
+                    <td>{m.ticker}</td>
+                    <td className="num">{fmtBRL(m.amount)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
+
       <Card title="Por categoria">
         <div className="scroll">
           <table>
             <thead>
-              <tr><th>Categoria</th><th className="num">Aplicado</th><th className="num">Proventos</th><th className="num">Resultado total</th><th className="num">%</th><th className="num">Hoje</th></tr>
+              <tr><th>Categoria</th><th className="num">Aplicado</th><th className="num">Proventos</th><th className="num">Lucro</th><th className="num">%</th><th className="num">Hoje</th></tr>
             </thead>
             <tbody>
               {classes.map((c) => (
@@ -220,11 +253,11 @@ export default function Analise() {
           <>
             <label className="wcheck small"><input type="checkbox" checked={onlyOpen} onChange={(e) => setOnlyOpen(e.target.checked)} /> Só os que tenho hoje</label>
             <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)}>
-              <option value="total">Ordenar por resultado (R$)</option>
-              <option value="totalPct">Ordenar por resultado (%)</option>
+              <option value="total">Ordenar por lucro (R$)</option>
+              <option value="totalPct">Ordenar por lucro (%)</option>
               <option value="dividends">Ordenar por proventos</option>
-              <option value="unrealized">Ordenar por valorização</option>
-              <option value="realized">Ordenar por vendas</option>
+              <option value="applied">Ordenar por valor aplicado</option>
+              <option value="value">Ordenar por valor de hoje</option>
               <option value="day">Ordenar pela variação de hoje</option>
             </select>
           </>
@@ -236,10 +269,10 @@ export default function Analise() {
               <tr>
                 <th>Ativo</th>
                 <th className="num">Aplicado</th>
-                <th className="num">Valorização</th>
-                <th className="num">Vendas</th>
+                <th className="num">Valor hoje</th>
+                <th className="num">Vendas e resgates</th>
                 <th className="num">Proventos</th>
-                <th className="num">Resultado</th>
+                <th className="num">Lucro</th>
                 <th className="num">%</th>
                 <th className="num">Hoje</th>
               </tr>
@@ -249,8 +282,8 @@ export default function Analise() {
                 <tr key={r.key}>
                   <td><Ticker r={r} /></td>
                   <td className="num">{r.applied ? fmtBRL(r.applied) : '—'}</td>
-                  <td className={'num ' + cls(r.unrealized)}>{r.open ? fmtBRL(r.unrealized) : '—'}</td>
-                  <td className={'num ' + cls(r.realized)}>{r.realized ? fmtBRL(r.realized) : '—'}</td>
+                  <td className="num">{r.open ? fmtBRL(r.value) : '—'}</td>
+                  <td className="num">{r.received ? fmtBRL(r.received) : '—'}</td>
                   <td className="num">{r.dividends ? fmtBRL(r.dividends) : '—'}</td>
                   <td className={'num ' + cls(r.total)}><b>{fmtBRL(r.total)}</b></td>
                   <td className={'num ' + cls(r.total)}>{r.applied ? fmtPct(r.totalPct) : '—'}</td>
@@ -261,8 +294,8 @@ export default function Analise() {
           </table>
         </div>
         <p className="small muted">
-          Valorização: preço de hoje menos o preço médio da posição atual. Vendas: lucro ou prejuízo das vendas já feitas. Amortizações não entram em
-          proventos porque já reduzem o preço médio. Renda fixa mostra o rendimento bruto acumulado. % é sobre tudo o que já foi aplicado no ativo.
+          Lucro = valor de hoje + dinheiro recebido nas vendas e resgates + proventos − tudo o que já foi aplicado no ativo (compras e taxas). Renda
+          fixa usa o valor bruto de hoje. % é sobre o valor aplicado.
         </p>
       </Card>
     </>
@@ -277,8 +310,7 @@ function Ticker({ r }: { r: AssetResult }) {
         <b>{r.ticker}</b>
         <div className="small muted">
           {classLabel(r.cls)}
-          {!r.open && r.cls !== 'Renda Fixa' && r.label !== 'Só proventos' ? ' · vendido' : ''}
-          {r.label === 'Só proventos' ? ' · só proventos' : ''}
+          {!r.open ? (r.cls === 'Renda Fixa' ? ' · resgatado' : r.applied ? ' · vendido' : ' · só proventos') : ''}
         </div>
       </div>
     </div>
