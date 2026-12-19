@@ -1,6 +1,6 @@
 # Tourinho 🐂 — carteira de investimentos
 
-Site pessoal para acompanhar a carteira de investimentos, no lugar de uma assinatura paga. Roda no GitHub Pages, com login e banco de dados no Supabase (plano gratuito).
+Site para acompanhar carteiras de investimentos, com contas de clientes (e-mail, Google ou Facebook). Roda no GitHub Pages, com login e banco de dados no Supabase (plano gratuito).
 
 ## Importar do Status Invest
 
@@ -15,6 +15,8 @@ Sem as secrets do Supabase, o site funciona em modo local: sem login, com os dad
 | Área | Funcionalidades |
 |---|---|
 | **Início** | Patrimônio total, valor aplicado, valorização, lucro total (valorização + proventos + vendas), proventos dos últimos 12 meses, composição por classe, evolução do patrimônio, maiores altas e baixas do dia, CDI do período |
+| **Análise diária** | Onde você mais ganha e mais perde: resultado de cada ativo = valorização + lucro nas vendas + proventos recebidos (amortizações ficam de fora porque já reduzem o preço médio). Ativos "salvos pelos proventos", resultado de hoje em R$, resultado por categoria |
+| **Clientes** (admin) | Lista de contas, como entraram, último acesso, situação (teste, ativo, bloqueado), prazo do teste e papel |
 | **Carteira** | Posições agrupadas por classe (Ação, FII, ETF, BDR, Fiagro, Cripto…), preço médio, cotação, variação do dia, rentabilidade, proventos e yield on cost, % na classe e na carteira. Classe e preço manual editáveis |
 | **Lançamentos** | Compras, vendas, desdobramentos, grupamentos e bonificações, com taxas e corretora. Filtros, edição e exclusão em lote |
 | **Renda fixa** | CDB, LCI, LCA, Tesouro, debêntures etc. Prefixado, % do CDI, CDI + taxa, IPCA + taxa e Selic + taxa. Saldo bruto, IR regressivo e líquido estimados. Resgates e valor manual |
@@ -32,9 +34,24 @@ A API da Área do Investidor da B3 só é liberada para empresas que contratam a
 ### 1. Supabase (login + banco)
 1. Crie uma conta e um projeto em <https://supabase.com> (plano Free).
 2. Em **SQL Editor → New query**, cole o conteúdo de [`supabase/schema.sql`](supabase/schema.sql) e clique em **Run**.
-3. Em **Authentication → Users → Add user → Create new user**, crie o seu usuário (e-mail e senha) marcando **Auto Confirm User**.
-4. Em **Authentication → Sign In / Providers**, desligue **Allow new users to sign up**. Assim ninguém mais consegue criar conta.
+3. Em **Authentication → Sign In / Providers**, deixe **Allow new users to sign up** ligado (os clientes criam a própria conta) e, em **Email**, deixe **Confirm email** ligado.
+4. Crie a sua conta pelo próprio site e depois, no SQL Editor, torne-se administrador:
+   ```sql
+   update public.profiles set role = 'admin', status = 'ativo' where email = 'seu-email@exemplo.com';
+   ```
+   Contas novas começam **em teste por 14 dias**. Na página **Clientes** você muda a situação para *Ativo* quando o cliente pagar, ou *Bloqueado*. Com o teste vencido o cliente ainda entra e baixa os próprios dados, mas o banco recusa gravações.
 5. Em **Project Settings → API** (ou *Data API*), copie a **Project URL** e a chave **anon / publishable**.
+
+#### Login com Google
+1. Em <https://console.cloud.google.com> → **APIs e serviços → Tela de consentimento OAuth**: tipo *Externo*, nome do app, e-mail de suporte, links da política de privacidade e dos termos. Publique o app.
+2. **Credenciais → Criar credenciais → ID do cliente OAuth → Aplicativo da Web**. Em *URIs de redirecionamento autorizados* coloque `https://<seu-projeto>.supabase.co/auth/v1/callback`.
+3. No Supabase, **Authentication → Sign In / Providers → Google**: ligue e cole o *Client ID* e o *Client Secret*.
+
+#### Login com Facebook
+1. Em <https://developers.facebook.com> → **Meus apps → Criar app** → caso de uso *Autenticar e solicitar dados de usuários com o Login do Facebook*.
+2. Em **Login do Facebook → Configurações**, coloque `https://<seu-projeto>.supabase.co/auth/v1/callback` em *URIs de redirecionamento do OAuth válidos*. Em **Casos de uso → Personalizar**, adicione a permissão **email**.
+3. Em **Configurações do app → Básico**, preencha a URL da política de privacidade e a de exclusão de dados, e copie o *ID do app* e a *Chave secreta*. Mude o app para o modo **Ativo** (em desenvolvimento só você consegue entrar).
+4. No Supabase, **Authentication → Sign In / Providers → Facebook**: ligue e cole o ID e a chave.
 
 ### 2. GitHub
 1. No repositório: **Settings → Secrets and variables → Actions → New repository secret**, crie:
@@ -43,7 +60,7 @@ A API da Área do Investidor da B3 só é liberada para empresas que contratam a
 2. **Settings → Pages → Build and deployment → Source: GitHub Actions**.
    GitHub Pages em repositório privado exige plano GitHub Pro. Sem Pro, deixe o repositório público: ele só tem código, seus dados ficam no Supabase protegidos por login e por Row Level Security.
 3. **Actions → Publicar no GitHub Pages → Run workflow**. O site fica em `https://<seu-usuario>.github.io/minha-carteira/`.
-4. No Supabase, em **Authentication → URL Configuration**, coloque esse endereço em **Site URL**.
+4. No Supabase, em **Authentication → URL Configuration**, coloque esse endereço em **Site URL** e também em **Redirect URLs** (é para onde o Google, o Facebook e os e-mails de confirmação devolvem o usuário).
 
 ### 3. Cotações
 Crie um token gratuito em <https://brapi.dev> e cole em **Configurações** no site.

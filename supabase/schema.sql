@@ -100,12 +100,102 @@ alter table public.settings add column if not exists cash_date date;
 alter table public.fixed_income add column if not exists ref_value numeric;
 alter table public.fixed_income add column if not exists ref_date date;
 
+-- ---------------------------------------------------------------------------
+-- Contas de clientes (login por e-mail, Google ou Facebook)
+-- Cada conta nova ganha um perfil automaticamente, começa em teste por 14 dias
+-- e só o administrador muda situação, prazo do teste e papel.
+-- ---------------------------------------------------------------------------
+create table if not exists public.profiles (
+  id uuid primary key references auth.users(id) on delete cascade,
+  email text,
+  name text,
+  avatar_url text,
+  provider text,
+  role text not null default 'cliente' check (role in ('cliente','admin')),
+  status text not null default 'teste' check (status in ('teste','ativo','bloqueado')),
+  trial_ends date default (current_date + 14),
+  created_at timestamptz not null default now()
+);
+alter table public.profiles enable row level security;
+
+create or replace function public.is_admin() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.profiles where id = auth.uid() and role = 'admin')
+$$;
+
+-- pode usar a carteira: administrador, assinante ativo ou teste dentro do prazo
+create or replace function public.has_access() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from public.profiles
+    where id = auth.uid()
+      and (role = 'admin' or status = 'ativo' or (status = 'teste' and trial_ends >= current_date))
+  )
+$$;
+
+create or replace function public.handle_new_user() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.profiles (id, email, name, avatar_url, provider)
+  values (
+    new.id,
+    new.email,
+    coalesce(new.raw_user_meta_data->>'full_name', new.raw_user_meta_data->>'name'),
+    coalesce(new.raw_user_meta_data->>'avatar_url', new.raw_user_meta_data->>'picture'),
+    coalesce(new.raw_app_meta_data->>'provider', 'email')
+  )
+  on conflict (id) do nothing;
+  return new;
+end $$;
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+-- contas que já existiam antes desta versão ficam ativas
+insert into public.profiles (id, email, provider, status)
+select id, email, coalesce(raw_app_meta_data->>'provider', 'email'), 'ativo' from auth.users
+on conflict (id) do nothing;
+
+drop policy if exists "ver perfil" on public.profiles;
+create policy "ver perfil" on public.profiles for select using (id = auth.uid() or public.is_admin());
+drop policy if exists "admin altera" on public.profiles;
+create policy "admin altera" on public.profiles for update using (public.is_admin()) with check (public.is_admin());
+
+-- lista de clientes para a página Clientes (só administrador)
+create or replace function public.admin_list_users()
+returns table (
+  id uuid, email text, name text, avatar_url text, provider text, role text, status text,
+  trial_ends date, created_at timestamptz, last_sign_in_at timestamptz
+)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'acesso negado'; end if;
+  return query
+    select p.id, p.email, p.name, p.avatar_url, p.provider, p.role, p.status, p.trial_ends, p.created_at, u.last_sign_in_at
+    from public.profiles p join auth.users u on u.id = p.id
+    order by p.created_at desc;
+end $$;
+revoke execute on function public.admin_list_users() from public, anon;
+grant execute on function public.admin_list_users() to authenticated;
+
+-- Dados da carteira: cada um só lê os próprios; gravar exige acesso liberado (teste no prazo, ativo ou admin).
+-- Com o acesso vencido a pessoa ainda consegue ler e baixar os próprios dados.
 do $$
 declare t text;
 begin
   foreach t in array array['transactions','dividends','fixed_income','assets','settings','snapshots'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('drop policy if exists "dono" on public.%I', t);
-    execute format('create policy "dono" on public.%I for all using (user_id = auth.uid()) with check (user_id = auth.uid())', t);
+    execute format('drop policy if exists "dono le" on public.%I', t);
+    execute format('drop policy if exists "dono grava" on public.%I', t);
+    execute format('drop policy if exists "dono altera" on public.%I', t);
+    execute format('drop policy if exists "dono apaga" on public.%I', t);
+    execute format('create policy "dono le" on public.%I for select using (user_id = auth.uid())', t);
+    execute format('create policy "dono grava" on public.%I for insert with check (user_id = auth.uid() and public.has_access())', t);
+    execute format('create policy "dono altera" on public.%I for update using (user_id = auth.uid() and public.has_access()) with check (user_id = auth.uid())', t);
+    execute format('create policy "dono apaga" on public.%I for delete using (user_id = auth.uid() and public.has_access())', t);
   end loop;
 end $$;
+
+-- Para virar administrador (rode uma vez, com o seu e-mail):
+-- update public.profiles set role = 'admin', status = 'ativo' where email = 'seu-email@exemplo.com';

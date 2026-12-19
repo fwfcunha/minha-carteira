@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react'
 import { HashRouter, NavLink, Navigate, Route, Routes } from 'react-router-dom'
 import type { Session } from '@supabase/supabase-js'
-import { DEMO_MODE, LOCAL_MODE, supabase } from './lib/db'
+import { db, DEMO_MODE, LOCAL_MODE, supabase, type Table } from './lib/db'
+import { hasAccess, loadProfile, trialDaysLeft, type Profile } from './lib/account'
 import { seedDemo } from './lib/demo'
 import { StoreProvider, useStore } from './lib/store'
-import Login from './pages/Login'
+import Login, { NewPassword } from './pages/Login'
+import Analise from './pages/Analise'
+import Clientes from './pages/Clientes'
 import { BullLogo } from './BullLogo'
 import Patrimonio from './pages/Patrimonio'
 import Composicao from './pages/Composicao'
@@ -22,6 +25,7 @@ const NAV: [string, [string, string, string][]][] = [
     'Carteira',
     [
       ['/', 'Patrimônio', '◧'],
+      ['/analise', 'Análise diária', '↗'],
       ['/carteiras', 'Subcarteiras', '◫'],
       ['/composicao', 'Composição', '◔'],
       ['/lancamentos', 'Transações', '⇄'],
@@ -40,7 +44,7 @@ const NAV: [string, [string, string, string][]][] = [
   ],
 ]
 
-function Shell() {
+function Shell({ profile }: { profile: Profile | null }) {
   const { loading, error, wallets, wallet, setWallet } = useStore()
   const [open, setOpen] = useState(false)
   return (
@@ -61,7 +65,7 @@ function Shell() {
           </select>
         </div>
         <nav onClick={() => setOpen(false)}>
-          {NAV.map(([sec, items]) => (
+          {(profile?.role === 'admin' ? [...NAV, ['Administração', [['/clientes', 'Clientes', '☺']]] as (typeof NAV)[number]] : NAV).map(([sec, items]) => (
             <div key={sec} style={{ display: 'contents' }}>
               <div className="nav-sec">{sec}</div>
               {items.map(([to, label, icon]) => (
@@ -76,6 +80,13 @@ function Shell() {
         {LOCAL_MODE && (
           <div className="badge warn">
             {DEMO_MODE ? 'Demonstração (dados fictícios)' : 'Modo local: dados guardados só neste navegador. Configure o Supabase para login e sincronização.'}
+          </div>
+        )}
+        {profile && (
+          <div className="user-box">
+            <span className="muted">{profile.name || profile.email}</span>
+            {trialDaysLeft(profile) != null && <span className="tag">Teste: {trialDaysLeft(profile)} dia(s) restante(s)</span>}
+            <button className="linkbtn" style={{ textAlign: 'left' }} onClick={() => supabase!.auth.signOut()}>Sair</button>
           </div>
         )}
       </aside>
@@ -103,6 +114,8 @@ function Shell() {
             <Route path="/rebalancear" element={<Rebalancear />} />
             <Route path="/config" element={<Config />} />
             <Route path="/carteiras" element={<Carteiras />} />
+            <Route path="/analise" element={<Analise />} />
+            {profile?.role === 'admin' && <Route path="/clientes" element={<Clientes />} />}
             <Route path="*" element={<Navigate to="/" />} />
           </Routes>
         )}
@@ -113,27 +126,99 @@ function Shell() {
 
 if (DEMO_MODE) seedDemo()
 
+const TABLES: Table[] = ['transactions', 'dividends', 'fixed_income', 'assets', 'settings', 'snapshots']
+
+/** Conta com teste vencido ou bloqueada: pode baixar os dados, mas não usa a carteira */
+function NoAccess({ profile }: { profile: Profile | null }) {
+  async function download() {
+    const data: Record<string, unknown> = { version: 1, exportedAt: new Date().toISOString() }
+    for (const t of TABLES) data[t] = (await db.list<any>(t)).map(({ user_id, ...r }) => r)
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }))
+    a.download = `minha-carteira-backup-${new Date().toISOString().slice(0, 10)}.json`
+    a.click()
+  }
+  return (
+    <div className="center">
+      <div className="card narrow login">
+        <div className="login-brand"><BullLogo size={64} /><h2>Tourinho</h2></div>
+        {!profile ? (
+          <p>Não encontramos o cadastro da sua conta. Saia e entre de novo; se continuar, fale com o suporte.</p>
+        ) : profile.status === 'bloqueado' ? (
+          <p>Sua conta está suspensa. Fale com o suporte para reativar o acesso.</p>
+        ) : (
+          <p>Seu período de teste terminou em {profile.trial_ends?.split('-').reverse().join('/')}. Assine para continuar usando a carteira.</p>
+        )}
+        <p className="small muted">Seus dados continuam guardados. Você pode baixar uma cópia a qualquer momento.</p>
+        {profile && <button onClick={download}>⤓ Baixar meus dados</button>}
+        <button className="danger" onClick={() => supabase!.auth.signOut()}>Sair</button>
+      </div>
+    </div>
+  )
+}
+
 export default function App() {
   const [session, setSession] = useState<Session | null>(null)
   const [ready, setReady] = useState(!supabase)
+  const [recovery, setRecovery] = useState(false)
+  const [profile, setProfile] = useState<Profile | null>(null)
+  const [profileReady, setProfileReady] = useState(!supabase)
+  const [profileErr, setProfileErr] = useState<string | null>(null)
 
   useEffect(() => {
     if (!supabase) return
     supabase.auth.getSession().then(({ data }) => {
       setSession(data.session)
       setReady(true)
+      // tira o ?code=... da barra de endereço depois do retorno do Google/Facebook ou do e-mail
+      if (/[?&](code|error)=/.test(window.location.search)) {
+        window.history.replaceState(null, '', window.location.pathname + window.location.hash)
+      }
     })
-    const { data } = supabase.auth.onAuthStateChange((_e, s) => setSession(s))
+    const { data } = supabase.auth.onAuthStateChange((e, s) => {
+      setSession(s)
+      if (e === 'PASSWORD_RECOVERY') setRecovery(true)
+    })
     return () => data.subscription.unsubscribe()
   }, [])
 
-  if (!ready) return <div className="center">Carregando…</div>
+  const uid = session?.user.id
+  useEffect(() => {
+    if (!supabase) return
+    if (!uid) {
+      setProfile(null)
+      setProfileReady(true)
+      return
+    }
+    setProfileReady(false)
+    loadProfile()
+      .then((p) => {
+        setProfile(p)
+        setProfileErr(null)
+      })
+      .catch((e) => setProfileErr(e?.message || String(e)))
+      .finally(() => setProfileReady(true))
+  }, [uid])
+
+  if (!ready || !profileReady) return <div className="center">Carregando…</div>
   if (supabase && !session) return <Login />
+  if (recovery) return <NewPassword onDone={() => setRecovery(false)} />
+  if (supabase && profileErr)
+    return (
+      <div className="center">
+        <div className="card narrow login">
+          <div className="alert err">Não foi possível carregar sua conta: {profileErr}</div>
+          <button onClick={() => window.location.reload()}>Tentar de novo</button>
+          <button className="danger" onClick={() => supabase!.auth.signOut()}>Sair</button>
+        </div>
+      </div>
+    )
+  if (supabase && !hasAccess(profile)) return <NoAccess profile={profile} />
 
   return (
     <HashRouter>
-      <StoreProvider>
-        <Shell />
+      <StoreProvider key={uid || 'local'}>
+        <Shell profile={profile} />
       </StoreProvider>
     </HashRouter>
   )

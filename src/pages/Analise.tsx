@@ -1,0 +1,324 @@
+import { useEffect, useMemo, useState } from 'react'
+import { Bar, BarChart, Cell, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Link } from 'react-router-dom'
+import { useStore } from '../lib/store'
+import { analyze, byClass, type AssetResult } from '../lib/analysis'
+import { cls, fmtBRL, fmtDate, fmtPct, today } from '../lib/format'
+import { Card, CLASS_COLOR, classLabel, Empty } from '../ui'
+import { AssetLogo } from '../AssetLogo'
+
+type SortKey = 'total' | 'totalPct' | 'dividends' | 'unrealized' | 'realized' | 'day'
+
+const POS = 'var(--pos)'
+const NEG = 'var(--neg)'
+
+export default function Analise() {
+  const { transactions, dividends, holdings, fiHoldings, assets, usdBrl, refreshQuotes, quotesLoading, snapshots, summary, wallet } = useStore()
+  const [sort, setSort] = useState<SortKey>('total')
+  const [onlyOpen, setOnlyOpen] = useState(false)
+  const t = today()
+
+  useEffect(() => {
+    refreshQuotes()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [holdings.length])
+
+  const rows = useMemo(
+    () => analyze({ transactions, dividends, holdings, fiHoldings, assets, usdBrl, today: t }),
+    [transactions, dividends, holdings, fiHoldings, assets, usdBrl, t],
+  )
+  const classes = useMemo(() => byClass(rows), [rows])
+
+  const total = rows.reduce((s, r) => s + r.total, 0)
+  const divTotal = rows.reduce((s, r) => s + r.dividends, 0)
+  const applied = rows.reduce((s, r) => s + r.applied, 0)
+  const withDay = rows.filter((r) => r.day != null)
+  const day = withDay.reduce((s, r) => s + (r.day || 0), 0)
+  const dayBase = withDay.reduce((s, r) => s + r.value - (r.day || 0), 0)
+
+  // comparação com o último retrato salvo antes de hoje (inclui renda fixa e caixa)
+  const prev = [...snapshots].reverse().find((s) => s.date < t)
+  const sinceSnap = prev ? summary.total - prev.total - (summary.invested - prev.invested) : null
+
+  const winners = rows.filter((r) => r.total > 0).slice(0, 8)
+  const losers = rows.filter((r) => r.total < 0).sort((a, b) => a.total - b.total).slice(0, 8)
+  const saved = rows.filter((r) => r.withoutDividends < 0 && r.total >= 0 && r.dividends > 0).sort((a, b) => a.withoutDividends - b.withoutDividends)
+  const dayUp = withDay.filter((r) => (r.day || 0) > 0).sort((a, b) => (b.day || 0) - (a.day || 0)).slice(0, 5)
+  const dayDown = withDay.filter((r) => (r.day || 0) < 0).sort((a, b) => (a.day || 0) - (b.day || 0)).slice(0, 5)
+
+  const table = useMemo(() => {
+    const list = onlyOpen ? rows.filter((r) => r.open) : rows
+    return [...list].sort((a, b) => ((b[sort] as number | null) ?? -Infinity) - ((a[sort] as number | null) ?? -Infinity))
+  }, [rows, sort, onlyOpen])
+
+  if (!rows.length)
+    return (
+      <>
+        <h1>Análise diária</h1>
+        <Empty>
+          Ainda não há ativos para analisar. <Link to="/importar">Importe sua carteira</Link> ou cadastre em <Link to="/lancamentos">Transações</Link>.
+        </Empty>
+      </>
+    )
+
+  const chart = [...winners.slice(0, 6), ...losers.slice(0, 6).reverse()].map((r) => ({
+    name: r.ticker.length > 14 ? r.ticker.slice(0, 13) + '…' : r.ticker,
+    sem: r.withoutDividends,
+    prov: r.dividends,
+    total: r.total,
+  }))
+
+  return (
+    <>
+      <div className="page-h">
+        <div>
+          <h1>Análise diária</h1>
+          <div className="small muted">
+            {fmtDate(t)} · resultado de cada ativo = valorização + lucro nas vendas + proventos recebidos
+          </div>
+        </div>
+        <button onClick={() => refreshQuotes(true)} disabled={quotesLoading}>
+          {quotesLoading ? 'Atualizando cotações…' : '↻ Atualizar cotações'}
+        </button>
+      </div>
+
+      <Card>
+        <div className={'verdict ' + (total >= 0 ? 'verdict-pos' : 'verdict-neg')}>
+          <div className="verdict-t">
+            {total >= 0 ? 'Você está ganhando dinheiro' : 'Você está perdendo dinheiro'}
+            {wallet ? ` na subcarteira ${wallet.name}` : ''}
+          </div>
+          <div>
+            Resultado acumulado de <b className={cls(total)}>{fmtBRL(total)}</b>
+            {applied > 0 && <> ({fmtPct((total / applied) * 100)} sobre {fmtBRL(applied)} aplicados)</>}, dos quais <b>{fmtBRL(divTotal)}</b> vieram de proventos.
+            {divTotal > 0 && total - divTotal < 0 && total >= 0 && <> Sem os proventos, a carteira estaria no prejuízo.</>}
+          </div>
+        </div>
+        <div className="stats" style={{ marginTop: 14, marginBottom: 0 }}>
+          <div className="stat">
+            <span className="stat-l">Hoje (cotações do dia)</span>
+            <strong className={'stat-v ' + cls(day)}>{withDay.length ? fmtBRL(day) : '—'}</strong>
+            <span className="stat-s">
+              {withDay.length ? `${dayBase > 0 ? fmtPct((day / dayBase) * 100) : '—'} na renda variável` : quotesLoading ? 'buscando cotações…' : 'sem cotação do dia ainda'}
+            </span>
+          </div>
+          {sinceSnap != null && !wallet && (
+            <div className="stat">
+              <span className="stat-l">Desde {fmtDate(prev!.date)}</span>
+              <strong className={'stat-v ' + cls(sinceSnap)}>{fmtBRL(sinceSnap)}</strong>
+              <span className="stat-s">patrimônio total, sem contar aportes</span>
+            </div>
+          )}
+          <div className="stat">
+            <span className="stat-l">Valorização + vendas</span>
+            <strong className={'stat-v ' + cls(total - divTotal)}>{fmtBRL(total - divTotal)}</strong>
+            <span className="stat-s">sem os proventos</span>
+          </div>
+          <div className="stat">
+            <span className="stat-l">Proventos recebidos</span>
+            <strong className="stat-v pos">{fmtBRL(divTotal)}</strong>
+            <span className="stat-s">dividendos, JCP, rendimentos e juros</span>
+          </div>
+          <div className="stat">
+            <span className="stat-l">No lucro / no prejuízo</span>
+            <strong className="stat-v">
+              <span className="pos">{rows.filter((r) => r.total > 0).length}</span> / <span className="neg">{rows.filter((r) => r.total < 0).length}</span>
+            </strong>
+            <span className="stat-s">ativos, contando proventos</span>
+          </div>
+        </div>
+      </Card>
+
+      <div className="grid2">
+        <Card title="Onde você mais ganha">
+          <RankList items={winners} empty="Nenhum ativo no lucro." />
+        </Card>
+        <Card title="Onde você mais perde">
+          <RankList items={losers} empty="Nenhum ativo no prejuízo, mesmo contando só os proventos. 🎉" />
+        </Card>
+      </div>
+
+      <Card title="Resultado por ativo: o que é preço e o que é provento">
+        <div style={{ height: Math.max(220, chart.length * 30) }}>
+          <ResponsiveContainer>
+            <BarChart data={chart} layout="vertical" stackOffset="sign" margin={{ left: 10, right: 20 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" horizontal={false} />
+              <XAxis type="number" tickFormatter={(v) => fmtBRL(v).replace(',00', '')} />
+              <YAxis type="category" dataKey="name" width={110} />
+              <Tooltip formatter={(v: any, n: any) => [fmtBRL(Number(v)), n === 'sem' ? 'Valorização + vendas' : 'Proventos']} />
+              <Bar dataKey="sem" stackId="a" name="sem">
+                {chart.map((d, i) => (
+                  <Cell key={i} fill={d.sem >= 0 ? '#38bdf8' : NEG} />
+                ))}
+              </Bar>
+              <Bar dataKey="prov" stackId="a" name="prov" fill="#fbbf24" />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+        <div className="catlegend small">
+          <span><span className="dot" style={{ background: '#38bdf8' }} />Valorização + vendas (ganho)</span>
+          <span><span className="dot" style={{ background: NEG }} />Valorização + vendas (perda)</span>
+          <span><span className="dot" style={{ background: '#fbbf24' }} />Proventos</span>
+        </div>
+      </Card>
+
+      {saved.length > 0 && (
+        <Card title="Salvos pelos proventos">
+          <p className="small muted">Estes ativos estão abaixo do preço que você pagou, mas os proventos já cobriram a queda.</p>
+          <table>
+            <thead>
+              <tr><th>Ativo</th><th className="num">Valorização + vendas</th><th className="num">Proventos</th><th className="num">Resultado</th></tr>
+            </thead>
+            <tbody>
+              {saved.map((r) => (
+                <tr key={r.key}>
+                  <td><Ticker r={r} /></td>
+                  <td className="num neg">{fmtBRL(r.withoutDividends)}</td>
+                  <td className="num pos">{fmtBRL(r.dividends)}</td>
+                  <td className="num pos">{fmtBRL(r.total)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Card>
+      )}
+
+      <div className="grid2">
+        <Card title="Hoje: o que mais subiu (em R$)">
+          <DayList items={dayUp} empty={quotesLoading ? 'Buscando cotações…' : 'Nenhuma alta hoje.'} />
+        </Card>
+        <Card title="Hoje: o que mais caiu (em R$)">
+          <DayList items={dayDown} empty={quotesLoading ? 'Buscando cotações…' : 'Nenhuma queda hoje.'} />
+        </Card>
+      </div>
+
+      <Card title="Por categoria">
+        <div className="scroll">
+          <table>
+            <thead>
+              <tr><th>Categoria</th><th className="num">Aplicado</th><th className="num">Proventos</th><th className="num">Resultado total</th><th className="num">%</th><th className="num">Hoje</th></tr>
+            </thead>
+            <tbody>
+              {classes.map((c) => (
+                <tr key={c.cls}>
+                  <td><span className="dot" style={{ background: CLASS_COLOR[c.cls] || '#94a3b8' }} />{classLabel(c.cls)}</td>
+                  <td className="num">{fmtBRL(c.applied)}</td>
+                  <td className="num">{fmtBRL(c.dividends)}</td>
+                  <td className={'num ' + cls(c.total)}>{fmtBRL(c.total)}</td>
+                  <td className={'num ' + cls(c.total)}>{c.applied > 0 ? fmtPct((c.total / c.applied) * 100) : '—'}</td>
+                  <td className={'num ' + cls(c.day)}>{c.day ? fmtBRL(c.day) : '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      <Card
+        title="Todos os ativos"
+        actions={
+          <>
+            <label className="wcheck small"><input type="checkbox" checked={onlyOpen} onChange={(e) => setOnlyOpen(e.target.checked)} /> Só os que tenho hoje</label>
+            <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)}>
+              <option value="total">Ordenar por resultado (R$)</option>
+              <option value="totalPct">Ordenar por resultado (%)</option>
+              <option value="dividends">Ordenar por proventos</option>
+              <option value="unrealized">Ordenar por valorização</option>
+              <option value="realized">Ordenar por vendas</option>
+              <option value="day">Ordenar pela variação de hoje</option>
+            </select>
+          </>
+        }
+      >
+        <div className="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Ativo</th>
+                <th className="num">Aplicado</th>
+                <th className="num">Valorização</th>
+                <th className="num">Vendas</th>
+                <th className="num">Proventos</th>
+                <th className="num">Resultado</th>
+                <th className="num">%</th>
+                <th className="num">Hoje</th>
+              </tr>
+            </thead>
+            <tbody>
+              {table.map((r) => (
+                <tr key={r.key}>
+                  <td><Ticker r={r} /></td>
+                  <td className="num">{r.applied ? fmtBRL(r.applied) : '—'}</td>
+                  <td className={'num ' + cls(r.unrealized)}>{r.open ? fmtBRL(r.unrealized) : '—'}</td>
+                  <td className={'num ' + cls(r.realized)}>{r.realized ? fmtBRL(r.realized) : '—'}</td>
+                  <td className="num">{r.dividends ? fmtBRL(r.dividends) : '—'}</td>
+                  <td className={'num ' + cls(r.total)}><b>{fmtBRL(r.total)}</b></td>
+                  <td className={'num ' + cls(r.total)}>{r.applied ? fmtPct(r.totalPct) : '—'}</td>
+                  <td className={'num ' + cls(r.day || 0)}>{r.day != null ? `${fmtBRL(r.day)} (${fmtPct(r.dayPct)})` : '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="small muted">
+          Valorização: preço de hoje menos o preço médio da posição atual. Vendas: lucro ou prejuízo das vendas já feitas. Amortizações não entram em
+          proventos porque já reduzem o preço médio. Renda fixa mostra o rendimento bruto acumulado. % é sobre tudo o que já foi aplicado no ativo.
+        </p>
+      </Card>
+    </>
+  )
+}
+
+function Ticker({ r }: { r: AssetResult }) {
+  return (
+    <div className="tk">
+      <AssetLogo ticker={r.ticker} cls={r.cls} label={r.label} />
+      <div>
+        <b>{r.ticker}</b>
+        <div className="small muted">
+          {classLabel(r.cls)}
+          {!r.open && r.cls !== 'Renda Fixa' && r.label !== 'Só proventos' ? ' · vendido' : ''}
+          {r.label === 'Só proventos' ? ' · só proventos' : ''}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function RankList({ items, empty }: { items: AssetResult[]; empty: string }) {
+  if (!items.length) return <Empty>{empty}</Empty>
+  const max = Math.max(...items.map((r) => Math.abs(r.total)))
+  return (
+    <div className="rank">
+      {items.map((r) => (
+        <div key={r.key} className="rank-row">
+          <Ticker r={r} />
+          <div className="rank-bar">
+            <div style={{ width: `${(Math.abs(r.total) / max) * 100}%`, background: r.total >= 0 ? POS : NEG }} />
+          </div>
+          <div className="num">
+            <b className={cls(r.total)}>{fmtBRL(r.total)}</b>
+            <div className="small muted">{r.dividends > 0 ? `${fmtBRL(r.dividends)} de proventos` : 'sem proventos'}</div>
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function DayList({ items, empty }: { items: AssetResult[]; empty: string }) {
+  if (!items.length) return <Empty>{empty}</Empty>
+  return (
+    <table>
+      <tbody>
+        {items.map((r) => (
+          <tr key={r.key}>
+            <td><Ticker r={r} /></td>
+            <td className={'num ' + cls(r.day || 0)}>{fmtBRL(r.day)}</td>
+            <td className={'num ' + cls(r.day || 0)}>{fmtPct(r.dayPct)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}

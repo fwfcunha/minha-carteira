@@ -5,7 +5,10 @@ export type Table = 'transactions' | 'dividends' | 'fixed_income' | 'assets' | '
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined
 const key = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
 
-export const supabase: SupabaseClient | null = url && key ? createClient(url, key) : null
+// PKCE: o retorno do Google/Facebook e dos e-mails vem como ?code=..., que não briga com as rotas do HashRouter (#/...)
+export const supabase: SupabaseClient | null = url && key ? createClient(url, key, { auth: { flowType: 'pkce' } }) : null
+/** Endereço para onde o Google, o Facebook e os e-mails de confirmação devolvem o usuário */
+export const appUrl = () => window.location.origin + window.location.pathname
 export const DEMO_MODE = !supabase && import.meta.env.VITE_DEMO === '1'
 /** Sem Supabase o site funciona em modo local: sem login, dados guardados só neste navegador */
 export const LOCAL_MODE = !supabase
