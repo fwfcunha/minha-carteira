@@ -1,38 +1,48 @@
-import { amortizationsOf, classOf, computePositions } from './portfolio'
-import { dividendClass, type FiHolding, type Holding } from './store'
+import { classOf } from './portfolio'
+import { isManualDividend, dividendClass, type FiHolding, type Holding } from './store'
 import { USD_CLASSES, type AssetInfo, type Dividend, type Transaction } from './types'
 
-/** Resultado de um ativo somando tudo o que ele já rendeu */
+/**
+ * Lucro de um ativo pelo dinheiro que entrou e saiu:
+ * lucro = valor de hoje + vendas recebidas + proventos recebidos − tudo o que foi aplicado
+ */
 export interface AssetResult {
   key: string
   ticker: string
   label: string
   cls: string
   open: boolean
+  /** tudo o que foi aplicado (compras + taxas, entradas por conversão) */
+  applied: number
   /** valor de mercado hoje (0 se já vendido) */
   value: number
-  /** custo da posição atual */
-  cost: number
-  /** valorização da posição atual (valor - custo) */
-  unrealized: number
-  /** lucro ou prejuízo das vendas já feitas */
-  realized: number
-  /** dividendos, JCP, rendimentos e juros recebidos (amortizações ficam de fora: já reduzem o custo) */
+  /** dinheiro recebido nas vendas (já sem taxas) e resgates */
+  received: number
+  /** dividendos, JCP, rendimentos, juros e amortizações recebidos */
   dividends: number
-  /** valorização + vendas + proventos */
+  /** value + received + dividends − applied */
   total: number
-  /** total sem os proventos, para mostrar o efeito deles */
+  /** lucro sem os proventos, para mostrar o efeito deles */
   withoutDividends: number
-  /** quanto foi aplicado no ativo ao longo do tempo (todas as compras) */
-  applied: number
   totalPct: number
   /** variação de hoje em reais e em % (só ativos com cotação do dia) */
   day: number | null
   dayPct: number | null
 }
 
-/** Proventos que contam como ganho (amortização devolve capital e já entra no preço médio) */
-const countsAsIncome = (d: Dividend, until: string) => d.type !== 'Amortização' && d.date <= until
+/** Provento lançado à mão sem ativo correspondente: não há valor aplicado para descontar, então fica fora do lucro */
+export interface ManualEntry {
+  ticker: string
+  cls: string
+  amount: number
+}
+
+export interface Analysis {
+  rows: AssetResult[]
+  manual: ManualEntry[]
+  /** ativos com proventos maiores que o aplicado: provável erro nos dados importados */
+  suspicious: AssetResult[]
+}
 
 export function analyze(params: {
   transactions: Transaction[]
@@ -42,76 +52,86 @@ export function analyze(params: {
   assets: Map<string, AssetInfo>
   usdBrl: number
   today: string
-}): AssetResult[] {
+}): Analysis {
   const { transactions, dividends, holdings, fiHoldings, assets, usdBrl, today } = params
-  const { positions } = computePositions(transactions, { perBroker: true, amortizations: amortizationsOf(dividends) })
   const byTicker = new Map(holdings.map((h) => [h.ticker, h]))
 
-  // quanto foi aplicado em cada ativo (compras + taxas)
-  const applied = new Map<string, number>()
+  const flows = new Map<string, { applied: number; received: number }>()
   for (const t of transactions) {
-    if (t.type !== 'buy') continue
     const k = t.ticker.toUpperCase()
-    applied.set(k, (applied.get(k) || 0) + Number(t.quantity) * Number(t.price) + Number(t.fees || 0))
+    const f = flows.get(k) || { applied: 0, received: 0 }
+    const gross = Number(t.quantity) * Number(t.price)
+    const fees = Number(t.fees || 0)
+    if (t.type === 'buy') f.applied += gross + fees
+    else if (t.type === 'conv_in') f.applied += gross
+    else if (t.type === 'sell') f.received += gross - fees
+    else if (t.type === 'conv_out') f.received += gross
+    flows.set(k, f)
   }
+  for (const h of holdings) if (!flows.has(h.ticker)) flows.set(h.ticker, { applied: 0, received: 0 })
 
-  const divs = new Map<string, { amount: number; cls: string }>()
+  const divs = new Map<string, number>()
+  const manual = new Map<string, ManualEntry>()
   for (const d of dividends) {
-    if (!countsAsIncome(d, today)) continue
+    if (d.date > today) continue
     const k = d.ticker.toUpperCase()
-    const cur = divs.get(k) || { amount: 0, cls: dividendClass(d, assets) }
-    cur.amount += Number(d.amount) || 0
-    divs.set(k, cur)
+    const amount = Number(d.amount) || 0
+    if (!flows.has(k) && isManualDividend(d)) {
+      const m = manual.get(k) || { ticker: d.ticker, cls: dividendClass(d, assets), amount: 0 }
+      m.amount += amount
+      manual.set(k, m)
+      continue
+    }
+    divs.set(k, (divs.get(k) || 0) + amount)
   }
 
-  const out: AssetResult[] = []
-  const seen = new Set<string>()
-  for (const p of positions) {
-    const t = p.ticker
-    seen.add(t)
+  const rows: AssetResult[] = []
+  for (const [t, f] of flows) {
     const c = classOf(t, assets)
     const fx = USD_CLASSES.has(c) ? usdBrl : 1
     const h = byTicker.get(t)
+    const applied = f.applied * fx
+    const received = f.received * fx
     const value = h?.value || 0
-    const cost = h?.cost || 0
-    const unrealized = h ? h.gain : 0
-    const realized = p.realized * fx
-    const dv = divs.get(t)?.amount || 0
-    const day = h && h.changePct != null ? h.value - h.value / (1 + h.changePct / 100) : null
-    const app = (applied.get(t) || 0) * fx
-    const total = unrealized + realized + dv
-    if (!h && Math.abs(total) < 0.005) continue
-    out.push({
+    const dv = divs.get(t) || 0
+    const total = value + received + dv - applied
+    rows.push({
       key: t, ticker: t, label: h?.name || assets.get(t)?.name || '', cls: c, open: !!h,
-      value, cost, unrealized, realized, dividends: dv, total, withoutDividends: total - dv,
-      applied: app, totalPct: app > 0 ? (total / app) * 100 : 0,
-      day, dayPct: h?.changePct ?? null,
+      applied, value, received, dividends: dv, total, withoutDividends: total - dv,
+      totalPct: applied > 0 ? (total / applied) * 100 : 0,
+      day: h && h.changePct != null ? h.value - h.value / (1 + h.changePct / 100) : null,
+      dayPct: h?.changePct ?? null,
+    })
+  }
+  // proventos de ativos que nunca tiveram transação registrada (não manuais)
+  for (const [t, amount] of divs) {
+    if (flows.has(t)) continue
+    rows.push({
+      key: 'div:' + t, ticker: t, label: '', cls: classOf(t, assets), open: false,
+      applied: 0, value: 0, received: 0, dividends: amount, total: amount, withoutDividends: 0, totalPct: 0, day: null, dayPct: null,
     })
   }
 
-  // proventos sem posição registrada (juros de CDB e cupons lançados à mão, ativos sem transações)
-  for (const [t, d] of divs) {
-    if (seen.has(t)) continue
-    out.push({
-      key: 'div:' + t, ticker: t, label: 'Só proventos', cls: d.cls, open: false,
-      value: 0, cost: 0, unrealized: 0, realized: 0, dividends: d.amount, total: d.amount, withoutDividends: 0,
-      applied: 0, totalPct: 0, day: null, dayPct: null,
-    })
-  }
-
-  // renda fixa: rendimento bruto acumulado de cada título
+  // renda fixa: o que vale hoje (ou o que foi resgatado) menos o aplicado
   for (const f of fiHoldings) {
-    const amount = Number(f.amount) || 0
+    const applied = Number(f.amount) || 0
     const active = f.v.status === 'ativo'
-    const gain = active ? f.v.gross - amount : f.redeemed_amount != null ? Number(f.redeemed_amount) - amount : f.v.gross - amount
-    out.push({
+    const value = active ? f.v.gross : 0
+    const received = active ? 0 : f.v.gross
+    const total = value + received - applied
+    rows.push({
       key: 'fi:' + f.id, ticker: f.name, label: [f.kind, f.issuer].filter(Boolean).join(' · '), cls: 'Renda Fixa', open: active,
-      value: active ? f.v.gross : 0, cost: active ? amount : 0, unrealized: active ? gain : 0, realized: active ? 0 : gain,
-      dividends: 0, total: gain, withoutDividends: gain, applied: amount, totalPct: amount > 0 ? (gain / amount) * 100 : 0,
-      day: null, dayPct: null,
+      applied, value, received, dividends: 0, total, withoutDividends: total,
+      totalPct: applied > 0 ? (total / applied) * 100 : 0, day: null, dayPct: null,
     })
   }
-  return out.sort((a, b) => b.total - a.total)
+
+  rows.sort((a, b) => b.total - a.total)
+  return {
+    rows,
+    manual: [...manual.values()].sort((a, b) => b.amount - a.amount),
+    suspicious: rows.filter((r) => r.dividends > 0 && r.dividends > Math.max(r.applied, 1)),
+  }
 }
 
 export interface ClassResult {
