@@ -120,7 +120,8 @@ export function analyze(params: {
     const received = active ? 0 : f.v.gross
     const total = value + received - applied
     rows.push({
-      key: 'fi:' + f.id, ticker: f.name, label: [f.kind, f.issuer].filter(Boolean).join(' · '), cls: 'Renda Fixa', open: active,
+      key: 'fi:' + f.id, ticker: f.name, label: [f.kind, f.issuer].filter(Boolean).join(' · '),
+      cls: /tesouro/i.test(`${f.kind} ${f.name}`) ? 'Tesouro' : 'Renda Fixa', open: active,
       applied, value, received, dividends: 0, total, withoutDividends: total,
       totalPct: applied > 0 ? (total / applied) * 100 : 0, day: null, dayPct: null,
     })
@@ -140,16 +141,19 @@ export interface ClassResult {
   dividends: number
   day: number
   applied: number
+  /** aplicado − vendas e resgates: dinheiro que ainda está investido */
+  net: number
 }
 
 export function byClass(rows: AssetResult[]): ClassResult[] {
   const m = new Map<string, ClassResult>()
   for (const r of rows) {
-    const c = m.get(r.cls) || { cls: r.cls, total: 0, dividends: 0, day: 0, applied: 0 }
+    const c = m.get(r.cls) || { cls: r.cls, total: 0, dividends: 0, day: 0, applied: 0, net: 0 }
     c.total += r.total
     c.dividends += r.dividends
     c.day += r.day || 0
     c.applied += r.applied
+    c.net += r.applied - r.received
     m.set(r.cls, c)
   }
   return [...m.values()].sort((a, b) => b.total - a.total)

@@ -9,6 +9,13 @@ import { AssetLogo } from '../AssetLogo'
 
 type SortKey = 'total' | 'totalPct' | 'dividends' | 'applied' | 'value' | 'day'
 
+/** Ordem dos tipos de investimento na página */
+const CLASS_ORDER = ['Ação', 'FII', 'Fiagro', 'Fundo', 'Tesouro', 'Stock', 'ETF Exterior', 'BDR', 'REIT', 'Renda Fixa', 'ETF', 'Cripto', 'Outro']
+const classOrder = (c: string) => {
+  const i = CLASS_ORDER.indexOf(c)
+  return i < 0 ? CLASS_ORDER.length : i
+}
+
 const POS = 'var(--pos)'
 const NEG = 'var(--neg)'
 
@@ -31,11 +38,14 @@ export default function Analise() {
   const rows = useMemo(() => allRows.filter((r) => !suspicious.includes(r)), [allRows, suspicious])
   const manualTotal = manual.reduce((s, m) => s + m.amount, 0)
   const suspiciousTotal = suspicious.reduce((s, r) => s + r.total, 0)
-  const classes = useMemo(() => byClass(rows), [rows])
+  const classes = useMemo(() => byClass(rows).sort((a, b) => classOrder(a.cls) - classOrder(b.cls)), [rows])
 
   const total = rows.reduce((s, r) => s + r.total, 0)
   const divTotal = rows.reduce((s, r) => s + r.dividends, 0)
   const applied = rows.reduce((s, r) => s + r.applied, 0)
+  const received = rows.reduce((s, r) => s + r.received, 0)
+  // aplicado líquido: o que saiu do bolso e ainda está investido (resgates reaplicados não contam duas vezes)
+  const net = applied - received
   const withDay = rows.filter((r) => r.day != null)
   const day = withDay.reduce((s, r) => s + (r.day || 0), 0)
   const dayBase = withDay.reduce((s, r) => s + r.value - (r.day || 0), 0)
@@ -50,9 +60,23 @@ export default function Analise() {
   const dayUp = withDay.filter((r) => (r.day || 0) > 0).sort((a, b) => (b.day || 0) - (a.day || 0)).slice(0, 5)
   const dayDown = withDay.filter((r) => (r.day || 0) < 0).sort((a, b) => (a.day || 0) - (b.day || 0)).slice(0, 5)
 
-  const table = useMemo(() => {
+  const groups = useMemo(() => {
     const list = onlyOpen ? rows.filter((r) => r.open) : rows
-    return [...list].sort((a, b) => ((b[sort] as number | null) ?? -Infinity) - ((a[sort] as number | null) ?? -Infinity))
+    const m = new Map<string, AssetResult[]>()
+    for (const r of list) {
+      if (!m.has(r.cls)) m.set(r.cls, [])
+      m.get(r.cls)!.push(r)
+    }
+    return [...m.entries()]
+      .sort((a, b) => classOrder(a[0]) - classOrder(b[0]))
+      .map(([c, items]) => ({
+        cls: c,
+        items: [...items].sort((a, b) => ((b[sort] as number | null) ?? -Infinity) - ((a[sort] as number | null) ?? -Infinity)),
+        total: items.reduce((s, r) => s + r.total, 0),
+        gains: items.reduce((s, r) => s + Math.max(r.total, 0), 0),
+        losses: items.reduce((s, r) => s + Math.min(r.total, 0), 0),
+        dividends: items.reduce((s, r) => s + r.dividends, 0),
+      }))
   }, [rows, sort, onlyOpen])
 
   if (!rows.length)
@@ -93,8 +117,13 @@ export default function Analise() {
             {wallet ? ` na subcarteira ${wallet.name}` : ''}
           </div>
           <div>
-            Lucro de <b className={cls(total)}>{fmtBRL(total)}</b>, já descontado tudo o que você aplicou ({fmtBRL(applied)}). Desse lucro,{' '}
+            Lucro de <b className={cls(total)}>{fmtBRL(total)}</b>
+            {net > 0 && <> ({fmtPct((total / net) * 100)})</>} sobre <b>{fmtBRL(net)}</b> de dinheiro seu investido hoje. Desse lucro,{' '}
             <b>{fmtBRL(divTotal)}</b> vieram de proventos.
+            <div className="small muted" style={{ marginTop: 4 }}>
+              Dinheiro investido = {fmtBRL(applied)} em compras e aplicações − {fmtBRL(received)} de vendas e resgates (que você reaplicou ou
+              retirou).
+            </div>
             {divTotal > 0 && total - divTotal < 0 && total >= 0 && <> Sem os proventos, a carteira estaria no prejuízo.</>}
           </div>
         </div>
@@ -229,13 +258,13 @@ export default function Analise() {
         <div className="scroll">
           <table>
             <thead>
-              <tr><th>Categoria</th><th className="num">Aplicado</th><th className="num">Proventos</th><th className="num">Lucro</th><th className="num">%</th><th className="num">Hoje</th></tr>
+              <tr><th>Categoria</th><th className="num">Aplicado líquido</th><th className="num">Proventos</th><th className="num">Lucro</th><th className="num">%</th><th className="num">Hoje</th></tr>
             </thead>
             <tbody>
               {classes.map((c) => (
                 <tr key={c.cls}>
                   <td><span className="dot" style={{ background: CLASS_COLOR[c.cls] || '#94a3b8' }} />{classLabel(c.cls)}</td>
-                  <td className="num">{fmtBRL(c.applied)}</td>
+                  <td className="num">{fmtBRL(c.net)}</td>
                   <td className="num">{fmtBRL(c.dividends)}</td>
                   <td className={'num ' + cls(c.total)}>{fmtBRL(c.total)}</td>
                   <td className={'num ' + cls(c.total)}>{c.applied > 0 ? fmtPct((c.total / c.applied) * 100) : '—'}</td>
@@ -247,57 +276,77 @@ export default function Analise() {
         </div>
       </Card>
 
-      <Card
-        title="Todos os ativos"
-        actions={
-          <>
-            <label className="wcheck small"><input type="checkbox" checked={onlyOpen} onChange={(e) => setOnlyOpen(e.target.checked)} /> Só os que tenho hoje</label>
-            <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)}>
-              <option value="total">Ordenar por lucro (R$)</option>
-              <option value="totalPct">Ordenar por lucro (%)</option>
-              <option value="dividends">Ordenar por proventos</option>
-              <option value="applied">Ordenar por valor aplicado</option>
-              <option value="value">Ordenar por valor de hoje</option>
-              <option value="day">Ordenar pela variação de hoje</option>
-            </select>
-          </>
-        }
-      >
-        <div className="scroll">
-          <table>
-            <thead>
-              <tr>
-                <th>Ativo</th>
-                <th className="num">Aplicado</th>
-                <th className="num">Valor hoje</th>
-                <th className="num">Vendas e resgates</th>
-                <th className="num">Proventos</th>
-                <th className="num">Lucro</th>
-                <th className="num">%</th>
-                <th className="num">Hoje</th>
-              </tr>
-            </thead>
-            <tbody>
-              {table.map((r) => (
-                <tr key={r.key}>
-                  <td><Ticker r={r} /></td>
-                  <td className="num">{r.applied ? fmtBRL(r.applied) : '—'}</td>
-                  <td className="num">{r.open ? fmtBRL(r.value) : '—'}</td>
-                  <td className="num">{r.received ? fmtBRL(r.received) : '—'}</td>
-                  <td className="num">{r.dividends ? fmtBRL(r.dividends) : '—'}</td>
-                  <td className={'num ' + cls(r.total)}><b>{fmtBRL(r.total)}</b></td>
-                  <td className={'num ' + cls(r.total)}>{r.applied ? fmtPct(r.totalPct) : '—'}</td>
-                  <td className={'num ' + cls(r.day || 0)}>{r.day != null ? `${fmtBRL(r.day)} (${fmtPct(r.dayPct)})` : '—'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      <div className="page-h" style={{ marginTop: 8 }}>
+        <h2 style={{ margin: 0 }}>Por tipo de investimento</h2>
+        <div className="row gap">
+          <label className="wcheck small"><input type="checkbox" checked={onlyOpen} onChange={(e) => setOnlyOpen(e.target.checked)} /> Só os que tenho hoje</label>
+          <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)}>
+            <option value="total">Ordenar por lucro (R$)</option>
+            <option value="totalPct">Ordenar por lucro (%)</option>
+            <option value="dividends">Ordenar por proventos</option>
+            <option value="applied">Ordenar por valor aplicado</option>
+            <option value="value">Ordenar por valor de hoje</option>
+            <option value="day">Ordenar pela variação de hoje</option>
+          </select>
         </div>
-        <p className="small muted">
-          Lucro = valor de hoje + dinheiro recebido nas vendas e resgates + proventos − tudo o que já foi aplicado no ativo (compras e taxas). Renda
-          fixa usa o valor bruto de hoje. % é sobre o valor aplicado.
-        </p>
-      </Card>
+      </div>
+      {groups.map((g) => (
+        <Card
+          key={g.cls}
+          title={
+            <span>
+              <span className="dot" style={{ background: CLASS_COLOR[g.cls] || '#94a3b8' }} />
+              {classLabel(g.cls)} <span className="small muted">({g.items.length})</span>
+            </span>
+          }
+          actions={
+            <div className="group-sum small">
+              <span>Lucro <b className={cls(g.total)}>{fmtBRL(g.total)}</b></span>
+              <span>Ganhos <b className="pos">{fmtBRL(g.gains)}</b></span>
+              <span>Perdas <b className={g.losses < 0 ? 'neg' : ''}>{fmtBRL(g.losses)}</b></span>
+              <span>Proventos <b>{fmtBRL(g.dividends)}</b></span>
+            </div>
+          }
+        >
+          <div className="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Ativo</th>
+                  <th className="num">Aplicado</th>
+                  <th className="num">Vendas e resgates</th>
+                  <th className="num">Aplicado líquido</th>
+                  <th className="num">Valor hoje</th>
+                  <th className="num">Proventos</th>
+                  <th className="num">Lucro</th>
+                  <th className="num">%</th>
+                  <th className="num">Hoje</th>
+                </tr>
+              </thead>
+              <tbody>
+                {g.items.map((r) => (
+                  <tr key={r.key}>
+                    <td><Ticker r={r} /></td>
+                    <td className="num">{r.applied ? fmtBRL(r.applied) : '—'}</td>
+                    <td className="num">{r.received ? fmtBRL(r.received) : '—'}</td>
+                    <td className="num">{r.applied || r.received ? fmtBRL(r.applied - r.received) : '—'}</td>
+                    <td className="num">{r.open ? fmtBRL(r.value) : '—'}</td>
+                    <td className="num">{r.dividends ? fmtBRL(r.dividends) : '—'}</td>
+                    <td className={'num ' + cls(r.total)}><b>{fmtBRL(r.total)}</b></td>
+                    <td className={'num ' + cls(r.total)}>{r.applied ? fmtPct(r.totalPct) : '—'}</td>
+                    <td className={'num ' + cls(r.day || 0)}>{r.day != null ? `${fmtBRL(r.day)} (${fmtPct(r.dayPct)})` : '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      ))}
+      <p className="small muted">
+        Aplicado líquido = compras e taxas − dinheiro recebido nas vendas e resgates. Lucro = valor de hoje + proventos − aplicado líquido. Ganhos e
+        perdas somam os ativos no lucro e no prejuízo de cada tipo. Renda fixa usa o valor bruto de hoje. % do ativo é sobre o total que já foi aplicado
+        nele.
+      </p>
     </>
   )
 }
@@ -310,7 +359,7 @@ function Ticker({ r }: { r: AssetResult }) {
         <b>{r.ticker}</b>
         <div className="small muted">
           {classLabel(r.cls)}
-          {!r.open ? (r.cls === 'Renda Fixa' ? ' · resgatado' : r.applied ? ' · vendido' : ' · só proventos') : ''}
+          {!r.open ? (r.key.startsWith('fi:') ? ' · resgatado' : r.applied ? ' · vendido' : ' · só proventos') : ''}
         </div>
       </div>
     </div>
