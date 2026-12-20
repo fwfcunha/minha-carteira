@@ -23,6 +23,7 @@ export default function Analise() {
   const { transactions, dividends, holdings, fiHoldings, assets, usdBrl, refreshQuotes, quotesLoading, snapshots, summary, wallet } = useStore()
   const [sort, setSort] = useState<SortKey>('total')
   const [onlyOpen, setOnlyOpen] = useState(false)
+  const [chartCls, setChartCls] = useState('')
   const t = today()
 
   useEffect(() => {
@@ -89,8 +90,10 @@ export default function Analise() {
       </>
     )
 
-  const chart = [...winners.slice(0, 6), ...losers.slice(0, 6).reverse()].map((r) => ({
-    name: r.ticker.length > 14 ? r.ticker.slice(0, 13) + '…' : r.ticker,
+  // todos os ativos já comprados (ou do tipo escolhido), do maior lucro ao maior prejuízo
+  const chartTypes = [...new Set(rows.map((r) => r.cls))].sort((a, b) => classOrder(a) - classOrder(b))
+  const chart = rows.filter((r) => !chartCls || r.cls === chartCls).map((r) => ({
+    name: r.ticker.length > 18 ? r.ticker.slice(0, 17) + '…' : r.ticker,
     sem: r.withoutDividends,
     prov: r.dividends,
     total: r.total,
@@ -179,14 +182,27 @@ export default function Analise() {
         </Card>
       </div>
 
-      <Card title="Resultado por ativo: o que é preço e o que é provento">
-        <div style={{ height: Math.max(220, chart.length * 30) }}>
+      <Card
+        title={`Todos os ativos que você já comprou (${chart.length}): ganho, perda e proventos`}
+        actions={
+          <select value={chartCls} onChange={(e) => setChartCls(e.target.value)}>
+            <option value="">Todos os tipos</option>
+            {chartTypes.map((c) => (
+              <option key={c} value={c}>{classLabel(c)}</option>
+            ))}
+          </select>
+        }
+      >
+        <div style={{ height: Math.max(220, chart.length * 24 + 40) }}>
           <ResponsiveContainer>
             <BarChart data={chart} layout="vertical" stackOffset="sign" margin={{ left: 10, right: 20 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" horizontal={false} />
               <XAxis type="number" tickFormatter={(v) => fmtBRL(v).replace(',00', '')} />
-              <YAxis type="category" dataKey="name" width={110} />
-              <Tooltip formatter={(v: any, n: any) => [fmtBRL(Number(v)), n === 'sem' ? 'Lucro sem proventos' : 'Proventos']} />
+              <YAxis type="category" dataKey="name" width={150} interval={0} tick={{ fontSize: 12 }} />
+              <Tooltip
+                formatter={(v: any, n: any) => [fmtBRL(Number(v)), n === 'sem' ? 'Ganho ou perda (preço e vendas)' : 'Proventos']}
+                labelFormatter={(l: any, p: any) => `${l} · lucro ${fmtBRL(p?.[0]?.payload?.total)}`}
+              />
               <Bar dataKey="sem" stackId="a" name="sem">
                 {chart.map((d, i) => (
                   <Cell key={i} fill={d.sem >= 0 ? '#38bdf8' : NEG} />
