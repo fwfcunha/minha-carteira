@@ -120,7 +120,8 @@ export function analyze(params: {
     const received = active ? 0 : f.v.gross
     const total = value + received - applied
     rows.push({
-      key: 'fi:' + f.id, ticker: f.name, label: [f.kind, f.issuer].filter(Boolean).join(' · '), cls: 'Renda Fixa', open: active,
+      key: 'fi:' + f.id, ticker: f.name, label: [f.kind, f.issuer].filter(Boolean).join(' · '),
+      cls: /tesouro/i.test(`${f.kind} ${f.name}`) ? 'Tesouro' : 'Renda Fixa', open: active,
       applied, value, received, dividends: 0, total, withoutDividends: total,
       totalPct: applied > 0 ? (total / applied) * 100 : 0, day: null, dayPct: null,
     })
