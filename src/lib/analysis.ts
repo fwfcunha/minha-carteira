@@ -140,16 +140,19 @@ export interface ClassResult {
   dividends: number
   day: number
   applied: number
+  /** aplicado − vendas e resgates: dinheiro que ainda está investido */
+  net: number
 }
 
 export function byClass(rows: AssetResult[]): ClassResult[] {
   const m = new Map<string, ClassResult>()
   for (const r of rows) {
-    const c = m.get(r.cls) || { cls: r.cls, total: 0, dividends: 0, day: 0, applied: 0 }
+    const c = m.get(r.cls) || { cls: r.cls, total: 0, dividends: 0, day: 0, applied: 0, net: 0 }
     c.total += r.total
     c.dividends += r.dividends
     c.day += r.day || 0
     c.applied += r.applied
+    c.net += r.applied - r.received
     m.set(r.cls, c)
   }
   return [...m.values()].sort((a, b) => b.total - a.total)
