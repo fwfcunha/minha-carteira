@@ -1,6 +1,6 @@
 # Tourinho 🐂 — carteira de investimentos
 
-Site para acompanhar carteiras de investimentos, com contas de clientes (e-mail, Google ou Facebook). Roda no GitHub Pages, com login e banco de dados no Supabase (plano gratuito).
+Site para acompanhar carteiras de investimentos, com contas de clientes (e-mail, Google ou Facebook). Roda na Cloudflare Pages (publicado por uma automação do GitHub), com login e banco de dados no Supabase (plano gratuito).
 
 ## Importar do Status Invest
 
@@ -57,10 +57,15 @@ A API da Área do Investidor da B3 só é liberada para empresas que contratam a
 1. No repositório: **Settings → Secrets and variables → Actions → New repository secret**, crie:
    - `VITE_SUPABASE_URL` = Project URL
    - `VITE_SUPABASE_ANON_KEY` = chave anon/publishable
-2. **Settings → Pages → Build and deployment → Source: GitHub Actions**.
-   GitHub Pages em repositório privado exige plano GitHub Pro. Sem Pro, deixe o repositório público: ele só tem código, seus dados ficam no Supabase protegidos por login e por Row Level Security.
-3. **Actions → Publicar no GitHub Pages → Run workflow**. O site fica em `https://<seu-usuario>.github.io/minha-carteira/`.
-4. No Supabase, em **Authentication → URL Configuration**, coloque esse endereço em **Site URL** e também em **Redirect URLs** (é para onde o Google, o Facebook e os e-mails de confirmação devolvem o usuário).
+2. Hospedagem na **Cloudflare Pages** (grátis e funciona com o repositório privado):
+   1. Crie uma conta em <https://dash.cloudflare.com/sign-up>.
+   2. Copie o **Account ID** (aparece em *Workers & Pages*, na coluna da direita).
+   3. Em **My Profile → API Tokens → Create Token → Create Custom Token**, dê a permissão **Account → Cloudflare Pages → Edit** e crie o token.
+   4. No GitHub, crie as secrets `CLOUDFLARE_API_TOKEN` (o token) e `CLOUDFLARE_ACCOUNT_ID` (o Account ID).
+   5. **Actions → Publicar o site → Run workflow**. A automação cria o projeto `tourinho` na Cloudflare e publica. O endereço aparece no log (algo como `https://tourinho.pages.dev`; se o nome estiver ocupado, crie a variável `CLOUDFLARE_PROJECT` com outro nome).
+   6. Em **Settings → Secrets and variables → Actions → Variables**, crie `SITE_URL` com esse endereço (com `/` no fim) e `GITHUB_PAGES` = `off`.
+   7. Os dados do modo local ficam no navegador e são separados por endereço: antes de trocar, baixe um backup em Configurações no endereço antigo e restaure no novo.
+3. No Supabase, em **Authentication → URL Configuration**, coloque o endereço do site em **Site URL** e também em **Redirect URLs** (é para onde o Google, o Facebook e os e-mails de confirmação devolvem o usuário).
 
 ### 3. Cotações
 Crie um token gratuito em <https://brapi.dev> e cole em **Configurações** no site.
