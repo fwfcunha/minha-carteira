@@ -184,3 +184,4 @@ button.link { background: none; border: 0; color: #7dd3fc; padding: 4px 0; curso
   .ins-tag { justify-self: start; }
   .ins-n { grid-template-columns: 1fr; gap: 4px; }
 }
+.best-row td { background: #0f2a22; }

@@ -5,3 +5,4 @@ dist
 public/data/indices.json
 public/data/us-quotes.json
 public/data/news.json
+public/data/options.json
