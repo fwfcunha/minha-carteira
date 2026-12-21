@@ -97,6 +97,7 @@ export default function Analise() {
     sem: r.withoutDividends,
     prov: r.dividends,
     total: r.total,
+    open: r.open,
   }))
 
   return (
@@ -198,7 +199,13 @@ export default function Analise() {
             <BarChart data={chart} layout="vertical" stackOffset="sign" margin={{ left: 10, right: 20 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" horizontal={false} />
               <XAxis type="number" tickFormatter={(v) => fmtBRL(v).replace(',00', '')} />
-              <YAxis type="category" dataKey="name" width={150} interval={0} tick={{ fontSize: 12 }} />
+              <YAxis
+                type="category"
+                dataKey="name"
+                width={164}
+                interval={0}
+                tick={(p: any) => <OwnedTick {...p} open={chart[p.index]?.open} />}
+              />
               <Tooltip
                 formatter={(v: any, n: any) => [fmtBRL(Number(v)), n === 'sem' ? 'Ganho ou perda (preço e vendas)' : 'Proventos']}
                 labelFormatter={(l: any, p: any) => `${l} · lucro ${fmtBRL(p?.[0]?.payload?.total)}`}
@@ -216,6 +223,8 @@ export default function Analise() {
           <span><span className="dot" style={{ background: '#38bdf8' }} />Preço e vendas (ganho)</span>
           <span><span className="dot" style={{ background: NEG }} />Preço e vendas (perda)</span>
           <span><span className="dot" style={{ background: '#fbbf24' }} />Proventos</span>
+          <span><span className="dot" style={{ background: OWNED }} />Ainda tenho</span>
+          <span><span className="dot ring" style={{ borderColor: SOLD }} />Já vendi ou resgatei</span>
         </div>
       </Card>
 
@@ -379,6 +388,21 @@ function Ticker({ r }: { r: AssetResult }) {
         </div>
       </div>
     </div>
+  )
+}
+
+const OWNED = '#22c55e'
+const SOLD = '#94a3b8'
+
+/** Nome do ativo no gráfico com a marcação: bolinha verde = ainda tenho, círculo vazio = já vendi */
+function OwnedTick({ x, y, payload, open }: { x: number; y: number; payload: { value: string }; open?: boolean }) {
+  return (
+    <g transform={`translate(${x},${y})`}>
+      <text x={-16} y={0} dy={4} textAnchor="end" fontSize={12} className="recharts-text">
+        {payload.value}
+      </text>
+      {open ? <circle cx={-7} cy={0} r={4} fill={OWNED} /> : <circle cx={-7} cy={0} r={3.5} fill="none" stroke={SOLD} strokeWidth={1.5} />}
+    </g>
   )
 }
 
