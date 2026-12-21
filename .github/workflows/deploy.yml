@@ -5,6 +5,7 @@ on:
     branches: [main]
   schedule:
     - cron: '0 9 * * 1-6' # todo dia útil às 06:00 (Brasília): atualiza CDI/Selic/IPCA e as opções do último pregão
+    - cron: '0 15 * * 1-5' # 12:00 (Brasília): atualiza as notícias no meio do pregão
     - cron: '30 21 * * 1-5' # 18:30 (Brasília), depois do fechamento nos EUA: atualiza as cotações de lá
   workflow_dispatch:
 
@@ -39,6 +40,11 @@ jobs:
         continue-on-error: true
       - name: Baixar opções da B3 (arquivo diário de cotações)
         run: node scripts/fetch-options.mjs
+        env:
+          PAGES_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+        continue-on-error: true
+      - name: Baixar notícias do mercado
+        run: node scripts/fetch-news.mjs
         env:
           PAGES_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
         continue-on-error: true

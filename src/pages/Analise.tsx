@@ -6,6 +6,7 @@ import { analyze, byClass, type AssetResult } from '../lib/analysis'
 import { cls, fmtBRL, fmtDate, fmtPct, today } from '../lib/format'
 import { Card, CLASS_COLOR, classLabel, Empty } from '../ui'
 import { AssetLogo } from '../AssetLogo'
+import { buildInsights, loadNews, matchNews, type Insight, type NewsHit, type NewsItem } from '../lib/insights'
 
 type SortKey = 'ticker' | 'applied' | 'received' | 'net' | 'value' | 'withoutDividends' | 'dividends' | 'total' | 'totalPct' | 'day'
 type Sort = { key: SortKey; dir: 'asc' | 'desc' }
@@ -46,13 +47,17 @@ const POS = 'var(--pos)'
 const NEG = 'var(--neg)'
 
 export default function Analise() {
-  const { transactions, dividends, holdings, fiHoldings, assets, usdBrl, refreshQuotes, quotesLoading, snapshots, summary, wallet } = useStore()
+  const { transactions, dividends, holdings, fiHoldings, assets, usdBrl, refreshQuotes, quotesLoading, snapshots, summary, wallet, settings } = useStore()
   const [sort, setSort] = useState<Sort>({ key: 'total', dir: 'desc' })
   // 1º clique numa coluna: do menor para o maior; clique de novo: do maior para o menor
   const clickSort = (key: SortKey) => setSort((s) => (s.key === key ? { key, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' }))
   const [onlyOpen, setOnlyOpen] = useState(false)
   const [chartCls, setChartCls] = useState('')
   const t = today()
+  const [news, setNews] = useState<{ updatedAt: string | null; items: NewsItem[] }>({ updatedAt: null, items: [] })
+  useEffect(() => {
+    loadNews().then(setNews)
+  }, [])
 
   useEffect(() => {
     refreshQuotes()
@@ -67,6 +72,11 @@ export default function Analise() {
   const rows = useMemo(() => allRows.filter((r) => !suspicious.includes(r)), [allRows, suspicious])
   const manualTotal = manual.reduce((s, m) => s + m.amount, 0)
   const suspiciousTotal = suspicious.reduce((s, r) => s + r.total, 0)
+  const newsHits = useMemo(() => matchNews(news.items, holdings), [news.items, holdings])
+  const insights = useMemo(
+    () => buildInsights({ holdings, fiHoldings, rows, transactions, dividends, assets, settings, cash: summary.cash, today: t, news: newsHits }),
+    [holdings, fiHoldings, rows, transactions, dividends, assets, settings, summary.cash, t, newsHits],
+  )
   const classes = useMemo(() => byClass(rows).sort((a, b) => classOrder(a.cls) - classOrder(b.cls)), [rows])
 
   const total = rows.reduce((s, r) => s + r.total, 0)
@@ -202,6 +212,8 @@ export default function Analise() {
           {suspicious.length > 1 ? ' esses ativos ficaram' : ' esse ativo ficou'} fora do lucro ({fmtBRL(suspiciousTotal)}).
         </div>
       )}
+
+      <DailyInsights insights={insights} news={newsHits} newsUpdatedAt={news.updatedAt} />
 
       <div className="grid2">
         <Card title="Onde você mais ganha">
@@ -393,6 +405,79 @@ export default function Analise() {
         nele.
       </p>
     </>
+  )
+}
+
+const KIND_LABEL: Record<Insight['kind'], string> = { risco: 'Risco', oportunidade: 'Oportunidade', sugestao: 'Sugestão', info: 'Atenção' }
+
+/** Insights, sugestões e riscos do dia, montados com os dados da carteira e as manchetes do mercado */
+function DailyInsights({ insights, news, newsUpdatedAt }: { insights: Insight[]; news: NewsHit[]; newsUpdatedAt: string | null }) {
+  const [all, setAll] = useState(false)
+  const shown = all ? insights : insights.slice(0, 8)
+  const counts = insights.reduce<Record<string, number>>((m, i) => ((m[i.kind] = (m[i.kind] || 0) + 1), m), {})
+  return (
+    <Card
+      title="O que olhar na carteira hoje"
+      actions={
+        <div className="group-sum small">
+          {(['risco', 'oportunidade', 'sugestao', 'info'] as const).filter((k) => counts[k]).map((k) => (
+            <span key={k}><span className={'ins-tag ins-' + k}>{KIND_LABEL[k]}</span> {counts[k]}</span>
+          ))}
+        </div>
+      }
+    >
+      {!insights.length ? (
+        <Empty>Nada fora do normal hoje: sem quedas fortes, concentração exagerada ou notícias de risco sobre os seus ativos.</Empty>
+      ) : (
+        <div className="ins-list">
+          {shown.map((i) => (
+            <div key={i.id} className={'ins ins-l' + i.level}>
+              <span className={'ins-tag ins-' + i.kind}>{KIND_LABEL[i.kind]}</span>
+              <div className="ins-body">
+                <b>{i.title}</b>
+                <div className="small">{i.text}</div>
+              </div>
+              {i.link &&
+                (i.link.external ? (
+                  <a className="small" href={i.link.href} target="_blank" rel="noreferrer">{i.link.label} ↗</a>
+                ) : (
+                  <Link className="small" to={i.link.href.replace(/^#/, '')}>{i.link.label} →</Link>
+                ))}
+            </div>
+          ))}
+          {insights.length > 8 && (
+            <button className="link small" onClick={() => setAll(!all)}>{all ? 'Mostrar menos' : `Ver todos (${insights.length})`}</button>
+          )}
+        </div>
+      )}
+
+      <h3 className="ins-h">Notícias que citam seus ativos</h3>
+      {!news.length ? (
+        <p className="small muted">
+          {newsUpdatedAt
+            ? `Nenhuma manchete dos últimos dias cita os ativos que você tem (atualizado em ${fmtDate(newsUpdatedAt)}).`
+            : 'As manchetes aparecem depois da próxima atualização automática do site.'}
+        </p>
+      ) : (
+        <div className="ins-news">
+          {news.slice(0, 10).map((n) => (
+            <a key={n.u} href={n.u} target="_blank" rel="noreferrer" className="ins-n">
+              <span className={'ins-tag ins-' + (n.tone === 'risco' ? 'risco' : n.tone === 'positivo' ? 'oportunidade' : 'neutro')}>
+                {n.tickers.slice(0, 3).join(', ')}
+              </span>
+              <span className="ins-body">
+                {n.t}
+                <span className="small muted">{n.s} · {fmtDate(n.at)}</span>
+              </span>
+            </a>
+          ))}
+        </div>
+      )}
+      <p className="small muted" style={{ marginBottom: 0 }}>
+        Sugestões automáticas a partir dos seus dados e de manchetes públicas (atualizadas algumas vezes por dia). Não são recomendação de
+        investimento: confira a notícia e a sua estratégia antes de comprar ou vender.
+      </p>
+    </Card>
   )
 }
 
