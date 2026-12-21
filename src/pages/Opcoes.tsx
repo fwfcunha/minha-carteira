@@ -158,7 +158,10 @@ export default function Opcoes() {
                   </span>
                 </div>
               ) : (
-                <p className="muted small">Nenhuma call deste vencimento passa nos filtros.</p>
+                <p className="muted small">
+                  Nenhuma call deste vencimento passa nos filtros
+                  {prefs.aboveAvg && r.picks.some((p) => p.why === 'strike abaixo do seu preço médio') ? ': os strikes com liquidez estão abaixo do seu preço médio' : ''}.
+                </p>
               )}
               {r.picks.length > 0 && (
                 <>

@@ -4,3 +4,4 @@ dist
 .env.local
 public/data/indices.json
 public/data/us-quotes.json
+public/data/options.json
