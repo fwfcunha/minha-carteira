@@ -161,6 +161,7 @@ table.kv td { padding: 4px 0; border: 0; }
 .group-sum b.pos { color: var(--pos); }
 .group-sum b.neg { color: var(--neg); }
 .dot.ring { background: none; border: 2px solid; box-sizing: border-box; }
+th.sortable { cursor: pointer; user-select: none; } th.sortable:hover { color: var(--text); } .sort-ind { color: var(--brand); }
 
 /* Análise diária: insights do dia */
 .ins-list { display: flex; flex-direction: column; gap: 8px; }

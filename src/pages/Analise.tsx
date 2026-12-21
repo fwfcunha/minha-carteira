@@ -8,7 +8,20 @@ import { Card, CLASS_COLOR, classLabel, Empty } from '../ui'
 import { AssetLogo } from '../AssetLogo'
 import { buildInsights, loadNews, matchNews, type Insight, type NewsHit, type NewsItem } from '../lib/insights'
 
-type SortKey = 'total' | 'totalPct' | 'dividends' | 'applied' | 'value' | 'day'
+type SortKey = 'ticker' | 'applied' | 'received' | 'net' | 'value' | 'withoutDividends' | 'dividends' | 'total' | 'totalPct' | 'day'
+type Sort = { key: SortKey; dir: 'asc' | 'desc' }
+
+const sortValue = (r: AssetResult, k: SortKey): number | string | null =>
+  k === 'ticker' ? r.ticker.toUpperCase() : k === 'net' ? r.applied - r.received : (r[k] as number | null)
+
+function compare(a: AssetResult, b: AssetResult, s: Sort) {
+  const x = sortValue(a, s.key)
+  const y = sortValue(b, s.key)
+  // sem valor (ex.: sem cotação do dia) vai sempre para o fim
+  if (x == null || y == null) return x == null ? (y == null ? 0 : 1) : -1
+  const c = typeof x === 'string' ? x.localeCompare(String(y), 'pt-BR') : x - (y as number)
+  return s.dir === 'asc' ? c : -c
+}
 
 /** Ordem dos tipos de investimento na página */
 const CLASS_ORDER = ['Ação', 'FII', 'Fiagro', 'Fundo', 'Tesouro', 'Stock', 'ETF Exterior', 'BDR', 'REIT', 'Renda Fixa', 'ETF', 'Cripto', 'Outro']
@@ -17,12 +30,27 @@ const classOrder = (c: string) => {
   return i < 0 ? CLASS_ORDER.length : i
 }
 
+const COLUMNS: [SortKey, string][] = [
+  ['ticker', 'Ativo'],
+  ['applied', 'Aplicado'],
+  ['received', 'Vendas e resgates'],
+  ['net', 'Aplicado líquido'],
+  ['value', 'Valor hoje'],
+  ['withoutDividends', 'Valorização'],
+  ['dividends', 'Proventos'],
+  ['total', 'Lucro'],
+  ['totalPct', '%'],
+  ['day', 'Hoje'],
+]
+
 const POS = 'var(--pos)'
 const NEG = 'var(--neg)'
 
 export default function Analise() {
   const { transactions, dividends, holdings, fiHoldings, assets, usdBrl, refreshQuotes, quotesLoading, snapshots, summary, wallet, settings } = useStore()
-  const [sort, setSort] = useState<SortKey>('total')
+  const [sort, setSort] = useState<Sort>({ key: 'total', dir: 'desc' })
+  // 1º clique numa coluna: do menor para o maior; clique de novo: do maior para o menor
+  const clickSort = (key: SortKey) => setSort((s) => (s.key === key ? { key, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' }))
   const [onlyOpen, setOnlyOpen] = useState(false)
   const [chartCls, setChartCls] = useState('')
   const t = today()
@@ -82,7 +110,7 @@ export default function Analise() {
       .sort((a, b) => classOrder(a[0]) - classOrder(b[0]))
       .map(([c, items]) => ({
         cls: c,
-        items: [...items].sort((a, b) => ((b[sort] as number | null) ?? -Infinity) - ((a[sort] as number | null) ?? -Infinity)),
+        items: [...items].sort((a, b) => compare(a, b, sort)),
         total: items.reduce((s, r) => s + r.total, 0),
         // valorização e desvalorização de preço (já com as vendas), sem os proventos
         gains: items.reduce((s, r) => s + Math.max(r.withoutDividends, 0), 0),
@@ -318,14 +346,7 @@ export default function Analise() {
         <h2 style={{ margin: 0 }}>Por tipo de investimento</h2>
         <div className="row gap">
           <label className="wcheck small"><input type="checkbox" checked={onlyOpen} onChange={(e) => setOnlyOpen(e.target.checked)} /> Só os que tenho hoje</label>
-          <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)}>
-            <option value="total">Ordenar por lucro (R$)</option>
-            <option value="totalPct">Ordenar por lucro (%)</option>
-            <option value="dividends">Ordenar por proventos</option>
-            <option value="applied">Ordenar por valor aplicado</option>
-            <option value="value">Ordenar por valor de hoje</option>
-            <option value="day">Ordenar pela variação de hoje</option>
-          </select>
+          <span className="small muted">Clique no nome de uma coluna para ordenar</span>
         </div>
       </div>
       {groups.map((g) => (
@@ -350,16 +371,12 @@ export default function Analise() {
             <table>
               <thead>
                 <tr>
-                  <th>Ativo</th>
-                  <th className="num">Aplicado</th>
-                  <th className="num">Vendas e resgates</th>
-                  <th className="num">Aplicado líquido</th>
-                  <th className="num">Valor hoje</th>
-                  <th className="num">Valorização</th>
-                  <th className="num">Proventos</th>
-                  <th className="num">Lucro</th>
-                  <th className="num">%</th>
-                  <th className="num">Hoje</th>
+                  {COLUMNS.map(([k, label]) => (
+                    <th key={k} className={'sortable' + (k === 'ticker' ? '' : ' num')} onClick={() => clickSort(k)}>
+                      {label}
+                      <span className="sort-ind">{sort.key === k ? (sort.dir === 'asc' ? ' ▲' : ' ▼') : ''}</span>
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
