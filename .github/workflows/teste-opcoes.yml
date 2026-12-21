@@ -16,3 +16,4 @@ jobs:
       - run: |
           ls -la public/data
           node -e "const j=require('./public/data/options.json');console.log(j.date,Object.keys(j.calls).length);for(const t of ['PETR4','VALE3','ITUB4','BBAS3','BOVA11','TAEE11']){console.log(t,j.spot[t],JSON.stringify((j.calls[t]||[]).slice(0,4)),(j.calls[t]||[]).length)};console.log(Object.keys(j.calls).slice(0,80).join(' '))"
+      - run: echo JSONSTART; cat public/data/options.json; echo; echo JSONEND

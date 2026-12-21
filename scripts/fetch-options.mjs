@@ -70,10 +70,10 @@ async function main() {
   const date = rows[0]?.date
   const limit = new Date(Date.parse(date) + DAYS_AHEAD * 864e5).toISOString().slice(0, 10)
 
-  // ação (mercado à vista, lote padrão) por raiz do código + especificação: é assim que a opção aponta o ativo-objeto
+  // ativo à vista (ação no lote padrão ou ETF) por raiz do código + especificação: é assim que a opção aponta o ativo-objeto
   const stocks = new Map()
   for (const r of rows) {
-    if (r.market !== '010' || r.bdi !== '02') continue
+    if (r.market !== '010' || (r.bdi !== '02' && r.bdi !== '14')) continue
     stocks.set(r.code.slice(0, 4) + '|' + r.spec, r)
   }
 

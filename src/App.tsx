@@ -19,6 +19,7 @@ import IR from './pages/IR'
 import Rebalancear from './pages/Rebalancear'
 import Config from './pages/Config'
 import Carteiras from './pages/Carteiras'
+import Opcoes from './pages/Opcoes'
 
 const NAV: [string, [string, string, string][]][] = [
   [
@@ -30,6 +31,7 @@ const NAV: [string, [string, string, string][]][] = [
       ['/composicao', 'Composição', '◔'],
       ['/lancamentos', 'Transações', '⇄'],
       ['/proventos', 'Proventos', '◉'],
+      ['/opcoes', 'Opções', '◇'],
       ['/renda-fixa', 'Renda fixa', '▥'],
       ['/rebalancear', 'Metas', '⚖'],
     ],
@@ -115,6 +117,7 @@ function Shell({ profile }: { profile: Profile | null }) {
             <Route path="/config" element={<Config />} />
             <Route path="/carteiras" element={<Carteiras />} />
             <Route path="/analise" element={<Analise />} />
+            <Route path="/opcoes" element={<Opcoes />} />
             {profile?.role === 'admin' && <Route path="/clientes" element={<Clientes />} />}
             <Route path="*" element={<Navigate to="/" />} />
           </Routes>
