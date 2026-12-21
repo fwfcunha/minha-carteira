@@ -5,6 +5,7 @@ on:
     branches: [main]
   schedule:
     - cron: '0 9 * * 1-6' # todo dia útil às 06:00 (Brasília): atualiza CDI/Selic/IPCA
+    - cron: '0 15 * * 1-5' # 12:00 (Brasília): atualiza as notícias no meio do pregão
     - cron: '30 21 * * 1-5' # 18:30 (Brasília), depois do fechamento nos EUA: atualiza as cotações de lá
   workflow_dispatch:
 
@@ -34,6 +35,11 @@ jobs:
         continue-on-error: true
       - name: Baixar cotações dos EUA (Nasdaq)
         run: node scripts/fetch-us-quotes.mjs
+        env:
+          PAGES_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+        continue-on-error: true
+      - name: Baixar notícias do mercado
+        run: node scripts/fetch-news.mjs
         env:
           PAGES_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
         continue-on-error: true
