@@ -74,8 +74,9 @@ export default function Analise() {
         cls: c,
         items: [...items].sort((a, b) => ((b[sort] as number | null) ?? -Infinity) - ((a[sort] as number | null) ?? -Infinity)),
         total: items.reduce((s, r) => s + r.total, 0),
-        gains: items.reduce((s, r) => s + Math.max(r.total, 0), 0),
-        losses: items.reduce((s, r) => s + Math.min(r.total, 0), 0),
+        // valorização e desvalorização de preço (já com as vendas), sem os proventos
+        gains: items.reduce((s, r) => s + Math.max(r.withoutDividends, 0), 0),
+        losses: items.reduce((s, r) => s + Math.min(r.withoutDividends, 0), 0),
         dividends: items.reduce((s, r) => s + r.dividends, 0),
       }))
   }, [rows, sort, onlyOpen])
@@ -147,9 +148,9 @@ export default function Analise() {
             </div>
           )}
           <div className="stat">
-            <span className="stat-l">Lucro sem proventos</span>
+            <span className="stat-l">Valorização − desvalorização</span>
             <strong className={'stat-v ' + cls(total - divTotal)}>{fmtBRL(total - divTotal)}</strong>
-            <span className="stat-s">só preço e vendas</span>
+            <span className="stat-s">preço e vendas, sem os proventos</span>
           </div>
           <div className="stat">
             <span className="stat-l">Proventos recebidos</span>
@@ -233,7 +234,7 @@ export default function Analise() {
           <p className="small muted">Estes ativos estão abaixo do preço que você pagou, mas os proventos já cobriram a queda.</p>
           <table>
             <thead>
-              <tr><th>Ativo</th><th className="num">Lucro sem proventos</th><th className="num">Proventos</th><th className="num">Lucro</th></tr>
+              <tr><th>Ativo</th><th className="num">Desvalorização</th><th className="num">Proventos</th><th className="num">Lucro</th></tr>
             </thead>
             <tbody>
               {saved.map((r) => (
@@ -326,10 +327,10 @@ export default function Analise() {
           }
           actions={
             <div className="group-sum small">
-              <span>Lucro <b className={cls(g.total)}>{fmtBRL(g.total)}</b></span>
-              <span>Ganhos <b className="pos">{fmtBRL(g.gains)}</b></span>
-              <span>Perdas <b className={g.losses < 0 ? 'neg' : ''}>{fmtBRL(g.losses)}</b></span>
+              <span>Valorização <b className="pos">{fmtBRL(g.gains)}</b></span>
+              <span>Desvalorização <b className={g.losses < 0 ? 'neg' : ''}>{fmtBRL(g.losses)}</b></span>
               <span>Proventos <b>{fmtBRL(g.dividends)}</b></span>
+              <span>= Lucro <b className={cls(g.total)}>{fmtBRL(g.total)}</b></span>
             </div>
           }
         >
@@ -342,6 +343,7 @@ export default function Analise() {
                   <th className="num">Vendas e resgates</th>
                   <th className="num">Aplicado líquido</th>
                   <th className="num">Valor hoje</th>
+                  <th className="num">Valorização</th>
                   <th className="num">Proventos</th>
                   <th className="num">Lucro</th>
                   <th className="num">%</th>
@@ -356,6 +358,7 @@ export default function Analise() {
                     <td className="num">{r.received ? fmtBRL(r.received) : '—'}</td>
                     <td className="num">{r.applied || r.received ? fmtBRL(r.applied - r.received) : '—'}</td>
                     <td className="num">{r.open ? fmtBRL(r.value) : '—'}</td>
+                    <td className={'num ' + cls(r.withoutDividends)}>{fmtBRL(r.withoutDividends)}</td>
                     <td className="num">{r.dividends ? fmtBRL(r.dividends) : '—'}</td>
                     <td className={'num ' + cls(r.total)}><b>{fmtBRL(r.total)}</b></td>
                     <td className={'num ' + cls(r.total)}>{r.applied ? fmtPct(r.totalPct) : '—'}</td>
@@ -368,8 +371,8 @@ export default function Analise() {
         </Card>
       ))}
       <p className="small muted">
-        Aplicado líquido = compras e taxas − dinheiro recebido nas vendas e resgates. Lucro = valor de hoje + proventos − aplicado líquido. Ganhos e
-        perdas somam os ativos no lucro e no prejuízo de cada tipo. Renda fixa usa o valor bruto de hoje. % do ativo é sobre o total que já foi aplicado
+        Aplicado líquido = compras e taxas − dinheiro recebido nas vendas e resgates. Valorização = valor de hoje − aplicado líquido (negativa quando o
+        ativo desvalorizou). Lucro = valorização + proventos. Renda fixa usa o valor bruto de hoje. % do ativo é sobre o total que já foi aplicado
         nele.
       </p>
     </>
