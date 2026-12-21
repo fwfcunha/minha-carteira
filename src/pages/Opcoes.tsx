@@ -17,7 +17,9 @@ function loadPrefs() {
 }
 
 export default function Opcoes() {
-  const { holdings } = useStore()
+  // opções valem para a carteira inteira, seja qual for a subcarteira escolhida no menu
+  const { all } = useStore()
+  const holdings = all.holdings
   const [data, setData] = useState<OptionsData | null | undefined>(undefined)
   const [prefs, setPrefs] = useState(loadPrefs)
   const [expiry, setExpiry] = useState('')
