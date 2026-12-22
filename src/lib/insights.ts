@@ -77,9 +77,30 @@ const STOP = new Set([
   'shares', 'ishares', 'vanguard', 'spdr', 'invesco', 'global', 'international', 'american', 'national', 'first', 'united', 'realty', 'capital',
   'properties', 'renda', 'real', 'estate', 'agro', 'fiagro', 'credito', 'crédito', 'logistica', 'logística', 'shopping', 'kinea', 'xp', 'btg',
   'itau', 'itaú', 'hedge', 'vinci', 'rbr', 'tg', 'mxrf', 'maxi', 'cshg', 'hglg', 'general', 'new', 'york', 'service', 'services',
+  'income', 'energy', 'health', 'healthcare', 'financial', 'bank', 'bancorp', 'technologies', 'technology', 'systems', 'holdings',
+  'partners', 'resources', 'therapeutics', 'pharmaceuticals', 'industries', 'enterprises', 'brands', 'communications', 'solutions',
+  'main', 'digital', 'data', 'power', 'water', 'gold', 'silver', 'oil', 'gas', 'select', 'sector', 'fund', 'index', 'etf', 'total', 'market',
 ])
 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+// PETROBRAS vira Petrobras; nomes com grafia própria (AT&T, McDonald's) ficam como estão
+const title = (w: string) => (w === w.toUpperCase() && /^[\p{L}]{5,}$/u.test(w) ? w[0] + w.slice(1).toLowerCase() : w)
+
+/** Nome curto da empresa para procurar nas manchetes: "Petrobras", "Realty Income"; vazio se for genérico demais */
+export function companyName(name: string): string {
+  const words = name
+    .replace(/\b(S\.?A\.?|ON|PN|PNA|PNB|UNT|N[12M]|NM|ED|EJ|ADR|INC\.?|CORP\.?|LTD\.?|PLC|CO\.?)(?![\p{L}\d])/giu, ' ')
+    .split(/[\s,./()]+/)
+    .filter((w) => w && !/^\d+$/.test(w))
+  const [a, b] = words
+  if (!a) return ''
+  const generic = (w: string) => STOP.has(w.toLowerCase())
+  if (a.length >= 4 && !generic(a)) return title(a)
+  // primeiro nome genérico (Realty, Banco): usa as duas primeiras palavras juntas
+  if (b && b.length >= 3 && !/^(de|do|da|dos|das|of|and|the)$/i.test(b)) return `${title(a)} ${title(b)}`
+  return ''
+}
 
 /** Termos que identificam um ativo numa manchete */
 export function newsTerms(ticker: string, cls: string, name?: string | null): string[] {
@@ -88,13 +109,10 @@ export function newsTerms(ticker: string, cls: string, name?: string | null): st
   const root = t.slice(0, 4)
   if (/^[A-Z0-9]{4}\d{1,2}$/.test(t)) for (const a of ALIASES[root] || []) terms.add(a)
   if (ALIASES[t]) for (const a of ALIASES[t]) terms.add(a)
-  // ações e stocks: primeiro nome da empresa (FIIs e fundos têm nomes de gestora em comum, então só pelo ticker)
+  // ações e stocks: nome da empresa (FIIs e fundos têm nomes de gestora em comum, então só pelo ticker)
   if (name && ['Ação', 'Stock', 'BDR', 'REIT'].includes(cls)) {
-    const word = name
-      .replace(/\b(S\.?A\.?|ON|PN|PNA|PNB|UNT|N[12M]|NM|ED|EJ|ADR|INC\.?|CORP\.?|LTD\.?|PLC)\b/gi, ' ')
-      .split(/[\s,.\-/()]+/)
-      .find((w) => w.length >= 4 && !STOP.has(w.toLowerCase()) && !/^\d+$/.test(w))
-    if (word && word.length >= 4) terms.add(word[0].toUpperCase() + word.slice(1).toLowerCase())
+    const n = companyName(name)
+    if (n) terms.add(n)
   }
   return [...terms]
 }
@@ -106,15 +124,24 @@ function toneOf(text: string): NewsHit['tone'] {
   return 'neutro'
 }
 
+/**
+ * Ticker na manchete. Os da B3 têm número (PETR4) e não se confundem com palavras.
+ * Os dos EUA (O, T, KO, MAIN) só contam entre parênteses, com $ ou com a bolsa: "(O)", "$O", "NYSE: O".
+ */
+export function tickerPattern(t: string): string {
+  const x = esc(t)
+  if (/\d/.test(t) && t.length >= 5) return `\\b${x}\\b`
+  return `\\(${x}\\)|\\$${x}\\b|(?:NYSE|Nasdaq|NASDAQ|NYSEARCA|AMEX)\\s*:\\s*${x}\\b`
+}
+
+/** Nome da empresa como palavra inteira, com a mesma grafia de maiúsculas */
+const namePattern = (n: string) => `(?<![\\p{L}\\d])${esc(n.trim())}(?![\\p{L}\\d])`
+
 /** Manchetes que citam ativos da carteira */
 export function matchNews(items: NewsItem[], holdings: Holding[]): NewsHit[] {
   const matchers = holdings.map((h) => {
     const terms = newsTerms(h.ticker, h.cls, h.name)
-    // ticker em maiúsculas exato; nomes sem diferenciar maiúsculas, como palavra inteira
-    const re = new RegExp(
-      terms.map((x) => (x === h.ticker.toUpperCase() ? `\\b${esc(x)}\\b` : `(?<![\\p{L}\\d])${esc(x.trim())}(?![\\p{L}\\d])`)).join('|'),
-      'u',
-    )
+    const re = new RegExp(terms.map((x) => (x === h.ticker.toUpperCase() ? tickerPattern(x) : namePattern(x))).join('|'), 'u')
     return { ticker: h.ticker, re }
   })
   const out: NewsHit[] = []
